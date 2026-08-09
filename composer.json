@@ -10,11 +10,17 @@
     "require-dev": {
         "symfony/http-client": "^7.1",
         "nyholm/psr7": "^1.8",
-        "league/uri": "^7.4"
+        "league/uri": "^7.4",
+        "phpunit/phpunit": "^11"
     },
     "autoload": {
         "psr-4": {
             "Bangpound\\Bloomerang\\Api\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Bangpound\\Bloomerang\\Api\\Tests\\": "tests/"
         }
     },
     "authors": [
