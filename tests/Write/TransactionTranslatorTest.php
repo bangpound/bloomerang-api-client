@@ -5,6 +5,7 @@ namespace Bangpound\Bloomerang\Api\Tests\Write;
 use Bangpound\Bloomerang\Api\Write\CustomValueTranslator;
 use Bangpound\Bloomerang\Api\Write\DesignationTranslator;
 use Bangpound\Bloomerang\Api\Write\TransactionTranslator;
+use Bangpound\Bloomerang\Api\Write\UntranslatableRecord;
 use PHPUnit\Framework\TestCase;
 
 class TransactionTranslatorTest extends TestCase
@@ -101,5 +102,25 @@ class TransactionTranslatorTest extends TestCase
         $result = $this->translator()->acknowledge($read, [985610242], 777);
 
         $this->assertSame([777], $result['Designations'][0]['AcknowledgementInteractionIds']);
+    }
+
+    public function testAnUnrecognisedEnvelopeFieldIsRefused(): void
+    {
+        $this->expectException(UntranslatableRecord::class);
+        $this->expectExceptionMessageMatches('/SomethingBloomerangAdded/');
+
+        $read = $this->readTransaction();
+        $read['SomethingBloomerangAdded'] = 'x';
+
+        $this->translator()->translate($read);
+    }
+
+    public function testDesignationsAreDelegatedAndTranslated(): void
+    {
+        $result = $this->translator()->translate($this->readTransaction());
+
+        $this->assertSame(14337, $result['Designations'][0]['FundId']);
+        $this->assertArrayNotHasKey('Fund', $result['Designations'][0]);
+        $this->assertSame('No', $result['Designations'][0]['AcknowledgementStatus']);
     }
 }
