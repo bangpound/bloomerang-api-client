@@ -149,6 +149,36 @@ class DesignationTranslatorTest extends TestCase
     }
 
     /**
+     * A Fund/Campaign/Appeal/QuickbooksAccount present without a usable Id
+     * must not be silently dropped -- that would strip it from the record on
+     * a write, since a PUT replaces the whole designation.
+     */
+    public function testAFundPresentWithoutAnIdIsRefused(): void
+    {
+        $this->expectException(UntranslatableRecord::class);
+        $this->expectExceptionMessageMatches('/Fund/');
+
+        $this->translator()->translate($this->readDesignation([
+            'Fund' => ['Name' => 'General Support'],
+        ]));
+    }
+
+    /**
+     * Absence is the normal representation of "no campaign" -- only 308 of
+     * 1,002 sampled designations carry a Campaign key at all -- so an absent
+     * key must stay silent rather than being refused.
+     */
+    public function testAnAbsentCampaignIsNotRefused(): void
+    {
+        $designation = $this->readDesignation();
+        unset($designation['Campaign']);
+
+        $result = $this->translator()->translate($designation);
+
+        $this->assertArrayNotHasKey('CampaignId', $result);
+    }
+
+    /**
      * A field the read carries and the write model has no place for must not be
      * dropped silently. If Bloomerang adds one, the sweep should stop rather
      * than quietly discard it on every write.

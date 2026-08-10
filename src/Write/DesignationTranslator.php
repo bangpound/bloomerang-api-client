@@ -82,9 +82,16 @@ final readonly class DesignationTranslator
             }
 
             if (isset(self::OBJECT_TO_ID[$key])) {
-                if (isset($value['Id'])) {
-                    $out[self::OBJECT_TO_ID[$key]] = (int) $value['Id'];
+                if (!isset($value['Id'])) {
+                    throw new UntranslatableRecord(sprintf(
+                        'Designation %s carries a "%s" without a usable Id. Refusing rather than dropping it: '
+                        . 'a PUT replaces the designation, so writing it without %s would silently strip it.',
+                        $designation['Id'] ?? '(unknown)',
+                        $key,
+                        $key
+                    ));
                 }
+                $out[self::OBJECT_TO_ID[$key]] = (int) $value['Id'];
                 continue;
             }
 
