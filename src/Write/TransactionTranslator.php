@@ -3,8 +3,13 @@
 namespace Bangpound\Bloomerang\Api\Write;
 
 /**
- * A transaction, as read, into a PUT body -- and the one mutation this project
- * needs to make to it.
+ * A transaction, as read, into a PUT body.
+ *
+ * To change a designation (for example to acknowledge it), translate the whole
+ * transaction and then edit $body['Designations'][$i], where $i is that
+ * designation's position in $read['Designations']. Positions are preserved, and
+ * position is the only stable handle: a PUT replaces designations, so their Id
+ * and DesignationNumber change on every write.
  */
 final readonly class TransactionTranslator
 {
@@ -60,32 +65,5 @@ final readonly class TransactionTranslator
         }
 
         return $out;
-    }
-
-    /**
-     * The write body that acknowledges the named designations against one
-     * interaction, leaving every other designation on the transaction alone.
-     *
-     * @param array<string, mixed> $transaction
-     * @param list<int> $designationIds
-     * @return array<string, mixed>
-     */
-    public function acknowledge(array $transaction, array $designationIds, int $interactionId): array
-    {
-        $body = $this->translate($transaction);
-
-        foreach ($transaction['Designations'] as $i => $designation) {
-            if (!in_array((int) ($designation['Id'] ?? 0), $designationIds, true)) {
-                continue;
-            }
-
-            $existing = $body['Designations'][$i]['AcknowledgementInteractionIds'] ?? [];
-            $body['Designations'][$i]['AcknowledgementStatus'] = 'Yes';
-            $body['Designations'][$i]['AcknowledgementInteractionIds'] = in_array($interactionId, $existing, true)
-                ? $existing
-                : [...$existing, $interactionId];
-        }
-
-        return $body;
     }
 }
