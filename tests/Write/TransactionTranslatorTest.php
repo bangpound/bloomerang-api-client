@@ -66,48 +66,6 @@ class TransactionTranslatorTest extends TestCase
         }
     }
 
-    /**
-     * Only the named designations flip. A transaction can hold several, and
-     * acknowledging one must not acknowledge its siblings.
-     */
-    public function testAcknowledgeFlipsOnlyTheNamedDesignation(): void
-    {
-        $read = $this->readTransaction();
-        $read['Designations'][] = array_merge($read['Designations'][0], [
-            'Id' => 985610299,
-            'DesignationNumber' => 84123,
-        ]);
-
-        $result = $this->translator()->acknowledge($read, [985610242], 777);
-
-        $this->assertSame('Yes', $result['Designations'][0]['AcknowledgementStatus']);
-        $this->assertSame([777], $result['Designations'][0]['AcknowledgementInteractionIds']);
-        $this->assertSame('No', $result['Designations'][1]['AcknowledgementStatus']);
-        $this->assertSame([], $result['Designations'][1]['AcknowledgementInteractionIds']);
-    }
-
-    /**
-     * Appended, not replaced: a designation can legitimately be acknowledged by
-     * more than one interaction, and the 2023 letter data shows two.
-     */
-    public function testTheInteractionIdIsAppendedToAnyAlreadyThere(): void
-    {
-        $read = $this->readTransaction(['AcknowledgementInteractionIds' => [111]]);
-
-        $result = $this->translator()->acknowledge($read, [985610242], 777);
-
-        $this->assertSame([111, 777], $result['Designations'][0]['AcknowledgementInteractionIds']);
-    }
-
-    public function testAnInteractionIdAlreadyPresentIsNotDuplicated(): void
-    {
-        $read = $this->readTransaction(['AcknowledgementInteractionIds' => [777]]);
-
-        $result = $this->translator()->acknowledge($read, [985610242], 777);
-
-        $this->assertSame([777], $result['Designations'][0]['AcknowledgementInteractionIds']);
-    }
-
     public function testAnUnrecognisedEnvelopeFieldIsRefused(): void
     {
         $this->expectException(UntranslatableRecord::class);
@@ -117,6 +75,29 @@ class TransactionTranslatorTest extends TestCase
         $read['SomethingBloomerangAdded'] = 'x';
 
         $this->translator()->translate($read);
+    }
+
+    /**
+     * The contract callers rely on to modify one designation before a PUT:
+     * $body['Designations'][$i] is the translation of $read['Designations'][$i].
+     * Designations have no id that survives a write, so position is the only
+     * way to say which one to change.
+     */
+    public function testTranslatedDesignationsKeepTheirReadPositions(): void
+    {
+        $read = $this->readTransaction();
+        $first = $read['Designations'][0];
+        $read['Designations'] = [
+            $first,
+            array_merge($first, ['Id' => 985610243, 'Fund' => ['Id' => 20000, 'Name' => 'Other'], 'Amount' => 5.0]),
+            array_merge($first, ['Id' => 985610244, 'Fund' => ['Id' => 30000, 'Name' => 'Third'], 'Amount' => 7.0]),
+        ];
+
+        $result = $this->translator()->translate($read);
+
+        $this->assertSame([0, 1, 2], array_keys($result['Designations']));
+        $this->assertSame([14337, 20000, 30000], array_column($result['Designations'], 'FundId'));
+        $this->assertSame([25.0, 5.0, 7.0], array_column($result['Designations'], 'Amount'));
     }
 
     public function testDesignationsAreDelegatedAndTranslated(): void
