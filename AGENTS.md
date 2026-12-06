@@ -166,7 +166,7 @@ An earlier acknowledgement sweep built in this repo is kept, unmerged, on the lo
 
 Follow the `Read`/`Write` pattern, not `Client`, for new work:
 
-- **Readers** are `final readonly` classes that take `HttpClientInterface` in the constructor. Use URI-template `vars` for path parameters (`'transaction/{id}'`) and `query` for filters, and return decoded arrays. Paginated reads are generators: page with `skip`/`take`, `yield` each item one at a time, and document the stop condition.
+- **Readers** are `final readonly` classes that take `HttpClientInterface` in the constructor. Use URI-template `vars` for path parameters (`'transaction/{id}'`) and `query` for filters, and return decoded arrays. Paginated reads go through `Read\Paginator::all($path, $filters)`, which owns `skip`/`take` and the stop rule (empty page, or `TotalFiltered` read; never `Total`). Readers only build the filter query. List filters are pipe-delimited (`implode('|', $ids)`), as the spec declares them. An empty id list must short-circuit to no request, because an empty filter means no filter.
 - **Translators** are `final readonly` classes with `translate(array $read): array`. They are closed allowlists: each read key is either carried over, explicitly read-only, or refused with `UntranslatableRecord`. Never silently drop a key you don't recognise.
 - **Tests** go in `tests/` mirroring `src/`, using `MockHttpClient` and fixtures shaped like real responses (made-up data only). Assert the request that was sent as well as the result.
 - **Evidence:** record API behavior that was measured against production in the docblock next to the code that depends on it, and in the commit message.
