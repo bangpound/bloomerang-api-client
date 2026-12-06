@@ -104,6 +104,23 @@ $result = (new ConstituentWriter($http))->create([
 ]);
 ```
 
+Addresses are read per constituent, and written with `AddressWriter`. Nobody has yet checked whether `PUT address/{id}` blanks the fields it isn't sent, so build an update from the address as read with `AddressTranslator`, then change what should change:
+
+```php
+use Bangpound\Bloomerang\Api\Read\AddressReader;
+use Bangpound\Bloomerang\Api\Write\AddressTranslator;
+use Bangpound\Bloomerang\Api\Write\AddressWriter;
+
+foreach ((new AddressReader($http))->forConstituents([27989]) as $address) {
+    if ($address['IsPrimary']) {
+        $body = (new AddressTranslator())->translate($address);
+        $body['Street'] = '12 Sample Row';
+        $result = (new AddressWriter($http))->update($address['Id'], $body);
+    }
+}
+(new AddressWriter($http))->create(['AccountId' => 27989, 'Type' => 'Home', 'Country' => 'US', /* ... */]);
+```
+
 ## Development
 
 ```bash
