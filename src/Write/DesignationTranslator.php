@@ -60,6 +60,10 @@ final readonly class DesignationTranslator
     {
     }
 
+    /**
+     * @param array<string, mixed> $designation
+     * @return array<string, mixed>
+     */
     public function translate(array $designation): array
     {
         $out = [];

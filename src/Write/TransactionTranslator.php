@@ -29,6 +29,10 @@ final readonly class TransactionTranslator
     {
     }
 
+    /**
+     * @param array<string, mixed> $transaction
+     * @return array<string, mixed>
+     */
     public function translate(array $transaction): array
     {
         $out = [];
@@ -62,7 +66,9 @@ final readonly class TransactionTranslator
      * The write body that acknowledges the named designations against one
      * interaction, leaving every other designation on the transaction alone.
      *
+     * @param array<string, mixed> $transaction
      * @param list<int> $designationIds
+     * @return array<string, mixed>
      */
     public function acknowledge(array $transaction, array $designationIds, int $interactionId): array
     {

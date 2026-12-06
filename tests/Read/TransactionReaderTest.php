@@ -12,9 +12,9 @@ class TransactionReaderTest extends TestCase
     public function testItPagesUntilTheResultsRunOut(): void
     {
         $mock = new MockHttpClient([
-            new MockResponse(json_encode(['ResultCount' => 2, 'Results' => [['Id' => 1], ['Id' => 2]]])),
-            new MockResponse(json_encode(['ResultCount' => 1, 'Results' => [['Id' => 3]]])),
-            new MockResponse(json_encode(['ResultCount' => 0, 'Results' => []])),
+            new MockResponse(json_encode(['ResultCount' => 2, 'Results' => [['Id' => 1], ['Id' => 2]]], JSON_THROW_ON_ERROR)),
+            new MockResponse(json_encode(['ResultCount' => 1, 'Results' => [['Id' => 3]]], JSON_THROW_ON_ERROR)),
+            new MockResponse(json_encode(['ResultCount' => 0, 'Results' => []], JSON_THROW_ON_ERROR)),
         ], 'https://example.com/v2/');
 
         $reader = new TransactionReader($mock);
@@ -31,7 +31,7 @@ class TransactionReaderTest extends TestCase
     public function testAnAccountWithNoTransactionsStopsImmediately(): void
     {
         $mock = new MockHttpClient([
-            new MockResponse(json_encode(['Total' => 73601, 'TotalFiltered' => 0, 'ResultCount' => 0, 'Results' => []])),
+            new MockResponse(json_encode(['Total' => 73601, 'TotalFiltered' => 0, 'ResultCount' => 0, 'Results' => []], JSON_THROW_ON_ERROR)),
         ], 'https://example.com/v2/');
 
         $reader = new TransactionReader($mock);
@@ -43,7 +43,7 @@ class TransactionReaderTest extends TestCase
     public function testByIdReturnsTheSingleTransaction(): void
     {
         $mock = new MockHttpClient([
-            new MockResponse(json_encode(['Id' => 985610241, 'AccountId' => 27989])),
+            new MockResponse(json_encode(['Id' => 985610241, 'AccountId' => 27989], JSON_THROW_ON_ERROR)),
         ], 'https://example.com/v2/');
 
         $reader = new TransactionReader($mock);

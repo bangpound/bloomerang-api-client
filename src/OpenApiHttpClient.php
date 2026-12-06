@@ -39,6 +39,7 @@ class OpenApiHttpClient implements HttpClientInterface, ResetInterface
         $this->client = $client ?? HttpClient::create();
     }
 
+    /** @param array<string, mixed> $options */
     public function request(string $method, string $url, array $options = []): ResponseInterface
     {
         if ($this->requestValidator) {
@@ -62,7 +63,7 @@ class OpenApiHttpClient implements HttpClientInterface, ResetInterface
                 if (\is_string($options['base_uri'] ?? null)) {
                     $options['base_uri'] = self::parseUrl($options['base_uri']);
                 }
-                $url = implode('', self::resolveUrl($url, $options['base_uri'] ?? null, $defaultOptions['query'] ?? []));
+                $url = implode('', self::resolveUrl($url, $options['base_uri'] ?? null));
             }
             $this->requestValidator->validate($this->toPsrRequest($method, $url, $options));
         }
