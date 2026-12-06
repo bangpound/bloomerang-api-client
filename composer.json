@@ -11,7 +11,9 @@
         "symfony/http-client": "^7.1",
         "nyholm/psr7": "^1.8",
         "league/uri": "^7.4",
-        "phpunit/phpunit": "^11"
+        "phpunit/phpunit": "^11",
+        "friendsofphp/php-cs-fixer": "^3",
+        "phpstan/phpstan": "^2"
     },
     "autoload": {
         "psr-4": {
@@ -28,5 +30,27 @@
             "name": "Benjamin J Doherty",
             "email": "bjd@pobox.com"
         }
-    ]
+    ],
+    "config": {
+        "sort-packages": true
+    },
+    "scripts": {
+        "lint": "php-cs-fixer check --diff",
+        "lint:fix": "php-cs-fixer fix",
+        "analyse": "phpstan analyse --no-progress",
+        "test": "phpunit",
+        "ci": [
+            "@composer validate --strict",
+            "@lint",
+            "@analyse",
+            "@test"
+        ]
+    },
+    "scripts-descriptions": {
+        "lint": "Report PSR-12 and import-order violations without changing anything",
+        "lint:fix": "Apply the fixes reported by lint",
+        "analyse": "Run PHPStan at the level set in phpstan.dist.neon",
+        "test": "Run the PHPUnit suite",
+        "ci": "Run every check CI runs, in the same order"
+    }
 }

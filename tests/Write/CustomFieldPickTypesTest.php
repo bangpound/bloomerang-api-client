@@ -10,14 +10,19 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 
 class CustomFieldPickTypesTest extends TestCase
 {
-    private function pickTypes(array $fields, ?MockHttpClient &$mock = null): CustomFieldPickTypes
+    /** @param list<array<string, mixed>> $fields */
+    private function mockClient(array $fields): MockHttpClient
     {
-        $mock = new MockHttpClient(
-            array_fill(0, 5, new MockResponse(json_encode(['Results' => $fields]))),
+        return new MockHttpClient(
+            array_fill(0, 5, new MockResponse(json_encode(['Results' => $fields], JSON_THROW_ON_ERROR))),
             'https://example.com/v2/'
         );
+    }
 
-        return new CustomFieldPickTypes(new Client($mock));
+    /** @param list<array<string, mixed>> $fields */
+    private function pickTypes(array $fields): CustomFieldPickTypes
+    {
+        return new CustomFieldPickTypes(new Client($this->mockClient($fields)));
     }
 
     public function testItMapsFieldIdToPickType(): void
@@ -40,9 +45,10 @@ class CustomFieldPickTypesTest extends TestCase
      */
     public function testTheLookupIsMemoised(): void
     {
-        $pickTypes = $this->pickTypes([
+        $mock = $this->mockClient([
             ['Id' => 20481, 'PickType' => 'Freeform'],
-        ], $mock);
+        ]);
+        $pickTypes = new CustomFieldPickTypes(new Client($mock));
 
         $pickTypes->forType('Transaction');
         $pickTypes->forType('Transaction');
@@ -52,9 +58,10 @@ class CustomFieldPickTypesTest extends TestCase
 
     public function testDifferentTypesAreFetchedSeparately(): void
     {
-        $pickTypes = $this->pickTypes([
+        $mock = $this->mockClient([
             ['Id' => 20481, 'PickType' => 'Freeform'],
-        ], $mock);
+        ]);
+        $pickTypes = new CustomFieldPickTypes(new Client($mock));
 
         $pickTypes->forType('Transaction');
         $pickTypes->forType('Constituent');

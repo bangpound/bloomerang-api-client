@@ -11,6 +11,7 @@ readonly class Client
     ) {
     }
 
+    /** @return array<string, mixed> */
     public function getCustomFieldsByType(string $type, bool $isActive = true): array
     {
         $response = $this->httpClient->request('GET', 'customFields/{type}/{?isActive}', [
@@ -22,6 +23,7 @@ readonly class Client
         return $response->toArray();
     }
 
+    /** @return array<string, mixed> */
     public function searchConstituents(string $search, ?string $type = null, ?int $skip = null, ?int $take = null): array
     {
         $vars = $this->buildSearchParams($search, $type, $skip, $take);
@@ -31,6 +33,7 @@ readonly class Client
         return $response->toArray();
     }
 
+    /** @return array<string, string|int> */
     private function buildSearchParams(string $searchTerm, ?string $type, ?int $offset, ?int $limit): array
     {
         $params = ['search' => $searchTerm];
@@ -54,7 +57,7 @@ readonly class Client
      * @param int $take
      * @param string $orderBy
      * @param string $orderDirection
-     * @return array
+     * @return array<string, mixed>
      * @throws \Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface
      * @throws \Symfony\Contracts\HttpClient\Exception\DecodingExceptionInterface
      * @throws \Symfony\Contracts\HttpClient\Exception\RedirectionExceptionInterface

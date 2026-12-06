@@ -17,6 +17,10 @@ class TransactionTranslatorTest extends TestCase
         );
     }
 
+    /**
+     * @param array<string, mixed> $designationOverrides
+     * @return array<string, mixed>
+     */
     private function readTransaction(array $designationOverrides = []): array
     {
         return [

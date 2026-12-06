@@ -19,7 +19,7 @@ final readonly class TransactionReader
     {
     }
 
-    /** @return iterable<array> */
+    /** @return iterable<int, array<string, mixed>> */
     public function forAccount(int $accountId): iterable
     {
         for ($skip = 0; ; $skip += self::PAGE_SIZE) {
@@ -58,6 +58,7 @@ final readonly class TransactionReader
         }
     }
 
+    /** @return array<string, mixed> */
     public function byId(int $transactionId): array
     {
         return $this->client->request('GET', 'transaction/{id}', [

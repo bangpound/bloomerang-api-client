@@ -21,6 +21,10 @@ class DesignationTranslatorTest extends TestCase
      * Structurally faithful to a real read, with invented values. Mirrors the
      * CLI's fixture discipline: never copy donor data.
      */
+    /**
+     * @param array<string, mixed> $overrides
+     * @return array<string, mixed>
+     */
     private function readDesignation(array $overrides = []): array
     {
         return array_merge([

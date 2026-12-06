@@ -129,16 +129,23 @@ bd prime                # Refresh Beads context
 
 ## Build & Test
 
-PHP 8.3+, Composer, PHPUnit 11. No README; `composer.lock` is gitignored.
+PHP 8.3+, Composer, PHPUnit 11. There's no README. `composer.lock` is gitignored because this is a library, so CI and consumers resolve dependencies fresh.
 
 ```bash
 composer install
-vendor/bin/phpunit                                   # full suite
+composer ci          # everything CI runs: validate --strict, lint, analyse, test
+composer test        # PHPUnit
+composer lint        # php-cs-fixer check (PSR-12 + import order); `composer lint:fix` applies fixes
+composer analyse     # PHPStan, level set in phpstan.dist.neon (8; no baseline)
 vendor/bin/phpunit tests/Write/DesignationTranslatorTest.php
-vendor/bin/phpunit --filter testDesignationIdentityChurnIsNotTreatedAsDamage
+vendor/bin/phpunit --filter testAnUnrecognisedEnvelopeFieldIsRefused
 ```
 
-`phpunit.xml.dist` sets `failOnWarning`, `failOnDeprecation` and `failOnNotice`, so a deprecation fails the run. Tests never touch the network: they use Symfony's `MockHttpClient`/`MockResponse` with fixtures shaped like real Bloomerang responses.
+- `phpunit.xml.dist` sets `failOnWarning`, `failOnDeprecation` and `failOnNotice`, so a deprecation fails the run.
+- Tests never touch the network: they use Symfony's `MockHttpClient`/`MockResponse` with fixtures shaped like real Bloomerang responses.
+- `.php-cs-fixer.dist.php` deliberately avoids rules that rewrite docblock text; its header explains why.
+- PHPStan: fix the type, don't suppress it. No baseline, no `@phpstan-ignore`.
+- CI (`.github/workflows/ci.yml`) runs the quality job on PHP 8.3, and tests on PHP 8.3–8.6 with the highest dependencies plus PHP 8.3 with the lowest. Actions are pinned to commit SHAs; Dependabot keeps them and the Composer dev tools updated.
 
 ## What this is
 

@@ -19,6 +19,7 @@ final readonly class CustomValueTranslator
     }
 
     /**
+     * @param array<string, mixed> $customValue
      * @return array{FieldId: int, Value?: mixed, ValueId?: int, ValueIds?: list<int>}|array{}
      */
     public function translate(array $customValue): array
