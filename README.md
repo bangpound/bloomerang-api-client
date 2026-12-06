@@ -91,6 +91,19 @@ $result->isRefused();   // a 4xx other than 429: sending it again won't help
 $result->status; $result->body;
 ```
 
+`ConstituentWriter` creates constituents on the same terms. A retried POST can make a duplicate donor, so search before you try again:
+
+```php
+use Bangpound\Bloomerang\Api\Write\ConstituentWriter;
+
+$result = (new ConstituentWriter($http))->create([
+    'Type' => 'Individual',
+    'FirstName' => 'Rana',
+    'LastName' => 'Example',
+    'PrimaryEmail' => ['Type' => 'Home', 'Value' => 'rana@example.org'],
+]);
+```
+
 ## Development
 
 ```bash
