@@ -13,10 +13,11 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final readonly class TransactionReader
 {
-    private const PAGE_SIZE = 50;
+    private Paginator $pages;
 
     public function __construct(private HttpClientInterface $client)
     {
+        $this->pages = new Paginator($client);
     }
 
     /** @return iterable<int, array<string, mixed>> */
@@ -26,7 +27,8 @@ final readonly class TransactionReader
     }
 
     /**
-     * Transactions matching every filter given, paged through to the end.
+     * Transactions matching every filter given, paged through to the end by
+     * Paginator (empty page, or TotalFiltered read; never Total).
      *
      * Each argument maps to the GET /transactions query parameter of the same
      * meaning; an omitted one is not sent. List filters are pipe-delimited, as
@@ -71,40 +73,7 @@ final readonly class TransactionReader
             'orderDirection' => $orderDirection,
         ], fn ($value) => $value !== null);
 
-        for ($skip = 0; ; $skip += self::PAGE_SIZE) {
-            $page = $this->client->request('GET', 'transactions', [
-                'query' => ['skip' => $skip, 'take' => self::PAGE_SIZE] + $filters,
-            ])->toArray();
-
-            $results = $page['Results'] ?? [];
-            // Never stop on Total: it reports the whole collection regardless
-            // of the filter (measured on the live API: an account with zero
-            // transactions still reports Total=73601), so looping on it walks
-            // all 73,601 transactions for an account that has none. A short
-            // page is not a stop signal either: nothing in the response shape
-            // guarantees a page below take is the last one. So stop on an
-            // empty page, or once TotalFiltered -- the size of the filtered
-            // set -- has been read.
-            if ($results === []) {
-                return;
-            }
-
-            // Not `yield from $results`: each page's array restarts its keys
-            // at 0, and `yield from` reuses them, so a caller consuming this
-            // with iterator_to_array() (which preserves keys) would have
-            // page 2's key 0 silently overwrite page 1's -- losing records.
-            // A bare `yield $result` has no explicit key, so the generator
-            // assigns its own auto-incrementing key across the whole
-            // sequence instead of restarting per page.
-            foreach ($results as $result) {
-                yield $result;
-            }
-
-            $totalFiltered = $page['TotalFiltered'] ?? null;
-            if (\is_int($totalFiltered) && $skip + \count($results) >= $totalFiltered) {
-                return;
-            }
-        }
+        yield from $this->pages->all('transactions', $filters);
     }
 
     /** @return array<string, mixed> */
