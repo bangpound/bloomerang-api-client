@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "bloomerang_client",
+  "project_id": "9eba7cb6-d658-4a8c-8b85-3ed10d09161b"
+}
