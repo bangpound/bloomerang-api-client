@@ -61,6 +61,32 @@ jobs:
       - name: Static analysis (PHPStan)
         run: composer analyse
 
+
+  # Consumers install from Packagist without require-dev. Every class in src/
+  # must load with only the runtime dependencies present.
+  runtime-dependencies:
+    name: Runtime dependencies (--no-dev)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+          coverage: none
+
+      - name: Install runtime dependencies only
+        run: composer update --no-interaction --no-progress --prefer-dist --no-dev
+
+      - name: Load every class
+        run: php .github/scripts/load-all-classes.php
+
   tests:
     name: Tests (PHP ${{ matrix.php }}, ${{ matrix.dependencies }} deps)
     runs-on: ubuntu-latest
