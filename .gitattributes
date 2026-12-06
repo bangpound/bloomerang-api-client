@@ -1,0 +1,16 @@
+# Keep Composer dist archives to the library itself: Packagist installs from
+# `git archive`, which honours export-ignore.
+/.agents                export-ignore
+/.beads                 export-ignore
+/.claude                export-ignore
+/.codex                 export-ignore
+/.cursor                export-ignore
+/.github                export-ignore
+/tests                  export-ignore
+/.gitattributes         export-ignore
+/.gitignore             export-ignore
+/.php-cs-fixer.dist.php export-ignore
+/AGENTS.md              export-ignore
+/CLAUDE.md              export-ignore
+/phpstan.dist.neon      export-ignore
+/phpunit.xml.dist       export-ignore
