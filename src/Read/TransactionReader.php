@@ -22,25 +22,69 @@ final readonly class TransactionReader
     /** @return iterable<int, array<string, mixed>> */
     public function forAccount(int $accountId): iterable
     {
+        return $this->search(accountIds: [$accountId]);
+    }
+
+    /**
+     * Transactions matching every filter given, paged through to the end.
+     *
+     * Each argument maps to the GET /transactions query parameter of the same
+     * meaning; an omitted one is not sent. List filters are pipe-delimited, as
+     * the spec declares them (style: pipeDelimited, explode: false).
+     *
+     * customFieldId with customFieldValue finds transactions by a custom value
+     * -- for example an external system's id -- without walking the rest.
+     *
+     * @param list<int>    $accountIds  constituent Ids, not AccountNumbers
+     * @param list<string> $types       Donation, Pledge, PledgePayment, RecurringDonation, RecurringDonationPayment
+     * @param list<int>    $ids
+     * @param list<int>    $transactionNumbers
+     * @param 'Amount'|'CreatedDate'|'Date'|'LastModifiedDate'|null $orderBy
+     * @param 'Asc'|'Desc'|null $orderDirection
+     *
+     * @return iterable<int, array<string, mixed>>
+     */
+    public function search(
+        array $accountIds = [],
+        array $types = [],
+        array $ids = [],
+        array $transactionNumbers = [],
+        ?float $minAmount = null,
+        ?float $maxAmount = null,
+        ?\DateTimeInterface $lastModified = null,
+        ?int $customFieldId = null,
+        ?string $customFieldValue = null,
+        ?string $orderBy = null,
+        ?string $orderDirection = null,
+    ): iterable {
+        $filters = array_filter([
+            'accountId' => $accountIds === [] ? null : implode('|', $accountIds),
+            'type' => $types === [] ? null : implode('|', $types),
+            'id' => $ids === [] ? null : implode('|', $ids),
+            'transactionNumber' => $transactionNumbers === [] ? null : implode('|', $transactionNumbers),
+            'minAmount' => $minAmount,
+            'maxAmount' => $maxAmount,
+            'lastModified' => $lastModified?->format(\DateTimeInterface::ATOM),
+            'customFieldId' => $customFieldId,
+            'customFieldValue' => $customFieldValue,
+            'orderBy' => $orderBy,
+            'orderDirection' => $orderDirection,
+        ], fn ($value) => $value !== null);
+
         for ($skip = 0; ; $skip += self::PAGE_SIZE) {
             $page = $this->client->request('GET', 'transactions', [
-                'query' => [
-                    'accountId' => $accountId,
-                    'skip' => $skip,
-                    'take' => self::PAGE_SIZE,
-                ],
+                'query' => ['skip' => $skip, 'take' => self::PAGE_SIZE] + $filters,
             ])->toArray();
 
             $results = $page['Results'] ?? [];
-            // Stop only on an empty page, never on Total: Total reports the
-            // whole collection regardless of the filter (measured on the live
-            // API: an account with zero transactions still reports
-            // Total=73601), so looping on it -- or on any comparison against
-            // it -- walks all 73,601 transactions for an account that has
-            // none. A short-but-nonempty page is not a reliable stop signal
-            // either: nothing in the response shape guarantees a page below
-            // take is the last one, so this keeps paging until the API says
-            // there is nothing left.
+            // Never stop on Total: it reports the whole collection regardless
+            // of the filter (measured on the live API: an account with zero
+            // transactions still reports Total=73601), so looping on it walks
+            // all 73,601 transactions for an account that has none. A short
+            // page is not a stop signal either: nothing in the response shape
+            // guarantees a page below take is the last one. So stop on an
+            // empty page, or once TotalFiltered -- the size of the filtered
+            // set -- has been read.
             if ($results === []) {
                 return;
             }
@@ -54,6 +98,11 @@ final readonly class TransactionReader
             // sequence instead of restarting per page.
             foreach ($results as $result) {
                 yield $result;
+            }
+
+            $totalFiltered = $page['TotalFiltered'] ?? null;
+            if (\is_int($totalFiltered) && $skip + \count($results) >= $totalFiltered) {
+                return;
             }
         }
     }

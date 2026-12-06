@@ -57,6 +57,7 @@ readonly class Client
      * @param int $take
      * @param string $orderBy
      * @param string $orderDirection
+     * @param list<int> $accountIds constituent Ids, not AccountNumbers
      * @return array<string, mixed>
      * @throws \Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface
      * @throws \Symfony\Contracts\HttpClient\Exception\DecodingExceptionInterface
@@ -64,8 +65,17 @@ readonly class Client
      * @throws \Symfony\Contracts\HttpClient\Exception\ServerExceptionInterface
      * @throws \Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface
      */
-    public function getTransactions(?string $type = null, ?int $skip = null, ?int $take = null, ?string $orderBy = null, ?string $orderDirection = null): array
-    {
+    public function getTransactions(
+        ?string $type = null,
+        ?int $skip = null,
+        ?int $take = null,
+        ?string $orderBy = null,
+        ?string $orderDirection = null,
+        array $accountIds = [],
+        ?float $minAmount = null,
+        ?float $maxAmount = null,
+        ?\DateTimeInterface $lastModified = null,
+    ): array {
         $response = $this->httpClient->request('GET', 'transactions/{?skip,take,lastModified,transactionNumber,accountId,id,type,minAmount,maxAmount,orderBy,orderDirection}', [
             'vars' => array_filter([
                 'skip' => $skip,
@@ -73,6 +83,11 @@ readonly class Client
                 'orderBy' => $orderBy,
                 'orderDirection' => $orderDirection,
                 'type' => $type,
+                // pipeDelimited in the spec: accountId=1|2
+                'accountId' => $accountIds === [] ? null : implode('|', $accountIds),
+                'minAmount' => $minAmount,
+                'maxAmount' => $maxAmount,
+                'lastModified' => $lastModified?->format(\DateTimeInterface::ATOM),
             ], fn ($value) => $value !== null),
         ]);
         return $response->toArray();
