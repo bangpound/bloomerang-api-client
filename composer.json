@@ -4,7 +4,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "league/openapi-psr7-validator": "^0.22.0",
+        "league/openapi-psr7-validator": "^0.22 || ^0.23 || ^0.24",
         "symfony/http-client-contracts": "^3.5"
     },
     "require-dev": {
