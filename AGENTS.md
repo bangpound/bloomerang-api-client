@@ -126,3 +126,48 @@ bd prime                # Refresh Beads context
 
 **Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md for details and anti-patterns.
 <!-- END BEADS CODEX SETUP -->
+
+## Build & Test
+
+PHP 8.3+, Composer, PHPUnit 11. No README; `composer.lock` is gitignored.
+
+```bash
+composer install
+vendor/bin/phpunit                                   # full suite
+vendor/bin/phpunit tests/Write/DesignationTranslatorTest.php
+vendor/bin/phpunit --filter testDesignationIdentityChurnIsNotTreatedAsDamage
+```
+
+`phpunit.xml.dist` sets `failOnWarning`, `failOnDeprecation` and `failOnNotice`, so a deprecation fails the run. Tests never touch the network: they use Symfony's `MockHttpClient`/`MockResponse` with fixtures shaped like real Bloomerang responses.
+
+## What this is
+
+A PHP client for the Bloomerang v2 REST API (`bangpound/bloomerang-api-client`, namespace `Bangpound\Bloomerang\Api\`, PSR-4 from `src/`).
+
+**Scope:** a general client, but not full coverage. Add an endpoint or shape only when a consumer needs it. Workflows (for example acknowledgement sweeps or donation imports) belong in the consuming projects, not here. Known consumers are `../bloomerang-cli` and `../glue`. Do not propose edits to those repos; reading them to learn what they need is fine.
+
+An earlier acknowledgement sweep built in this repo is kept, unmerged, on the local branch `archive/acknowledgement-sweep`.
+
+## Structure
+
+- `OpenApiHttpClient` decorates any Symfony `HttpClientInterface`. It supplies `base_uri` and `X-API-KEY`, and when given a `RequestValidator` it validates each request (method, URL, headers, and the `json` body) against the OpenAPI spec before sending. Consumers keep their own patched copy of the spec, because the published one is wrong in places. Response validation was removed on purpose; read the docblock before re-adding it.
+- `Client` is the original thin wrapper: one method per endpoint, returning decoded arrays. Consumers already call it (`searchConstituents`, `getCustomFieldsByType`, `getTransactions`), so keep its signatures stable.
+- `Read/` holds one reader class per resource, for example `TransactionReader`.
+- `Write/` holds translators that turn a record *as read* into a valid write body. For example, `TransactionTranslator` delegates designations to `DesignationTranslator`, which uses `CustomValueTranslator` and `CustomFieldPickTypes`.
+
+## Conventions for new features
+
+Follow the `Read`/`Write` pattern, not `Client`, for new work:
+
+- **Readers** are `final readonly` classes that take `HttpClientInterface` in the constructor. Use URI-template `vars` for path parameters (`'transaction/{id}'`) and `query` for filters, and return decoded arrays. Paginated reads are generators: page with `skip`/`take`, `yield` each item one at a time, and document the stop condition.
+- **Translators** are `final readonly` classes with `translate(array $read): array`. They are closed allowlists: each read key is either carried over, explicitly read-only, or refused with `UntranslatableRecord`. Never silently drop a key you don't recognise.
+- **Tests** go in `tests/` mirroring `src/`, using `MockHttpClient` and fixtures shaped like real responses (made-up data only). Assert the request that was sent as well as the result.
+- **Evidence:** record API behavior that was measured against production in the docblock next to the code that depends on it, and in the commit message.
+
+## API facts that are easy to get wrong
+
+- **A transaction PUT replaces every designation.** Bloomerang has no designation-level write, so any field a translator drops is destroyed on every write. About 61% of real designations carry `RecurringDonationId`. After a PUT, `Id`, `DesignationNumber` and `AuditTrail` change; sending `AuditTrail` is rejected.
+- **Custom values are read in one shape and written in another.** The read shape is `{FieldId, FieldText, Value:{Id,Value}}`; the write shape depends on the field's `PickType`.
+- **Paging:** `Total` ignores filters, so never stop on it. Use `TotalFiltered` where the endpoint provides it; otherwise stop on an empty page. A short page does not mean it's the last one.
+- **`accountId`** is the constituent `Id`, not `AccountNumber`.
+- **`AcknowledgementStatus`** has three values. `DoNotAcknowledge` is not the same as `No`, so never treat `!== 'Yes'` as "unacknowledged".
