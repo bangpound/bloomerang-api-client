@@ -4,6 +4,13 @@ namespace Bangpound\Bloomerang\Api;
 
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
+/**
+ * The original thin wrapper: one method per endpoint, each returning one
+ * decoded response -- one page, not every page. Consumers call it, so its
+ * signatures stay stable; new work follows the Read/Write pattern instead
+ * (see Read\ConstituentReader and Read\TransactionReader for the paged
+ * equivalents).
+ */
 readonly class Client
 {
     public function __construct(
@@ -23,7 +30,11 @@ readonly class Client
         return array_values($response->toArray());
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * One page of results; Read\ConstituentReader::search() reads them all.
+     *
+     * @return array<string, mixed>
+     */
     public function searchConstituents(string $search, ?string $type = null, ?int $skip = null, ?int $take = null): array
     {
         $vars = $this->buildSearchParams($search, $type, $skip, $take);
@@ -52,12 +63,13 @@ readonly class Client
     }
 
     /**
-     * @param string|null $type
-     * @param int $skip
-     * @param int $take
-     * @param string $orderBy
-     * @param string $orderDirection
-     * @param list<int> $accountIds constituent Ids, not AccountNumbers
+     * One page of transactions; Read\TransactionReader::search() reads them all.
+     *
+     * @param list<int> $accountIds constituent Ids, not AccountNumbers. An empty
+     *                              list sends no accountId filter at all, so it
+     *                              matches every transaction; unlike
+     *                              TransactionReader::search(), it does not mean
+     *                              "none of these".
      * @return array<string, mixed>
      * @throws \Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface
      * @throws \Symfony\Contracts\HttpClient\Exception\DecodingExceptionInterface
