@@ -80,14 +80,14 @@ $body['Designations'][0]['Note'] = 'Updated';   // index i ⇔ $read['Designatio
 $http->request('PUT', 'transaction/{id}', ['vars' => ['id' => $read['Id']], 'json' => $body]);
 ```
 
-`TransactionWriter` creates transactions. It never retries, and it returns HTTP errors instead of throwing them, so you decide what's worth trying again:
+`TransactionWriter` creates transactions. It adds no retry of its own (give it an HttpClient that does not retry POST, or a retried POST can create a duplicate), and it returns HTTP errors instead of throwing them, so you decide what's worth trying again:
 
 ```php
 use Bangpound\Bloomerang\Api\Write\TransactionWriter;
 
 $result = (new TransactionWriter($http))->create($body);
 $result->createdId();   // the new Id, or null
-$result->isRefused();   // a 4xx other than 429: sending it again won't help
+$result->isRefused();   // a final 4xx (not 408, 423, 425 or 429, which are transient): sending it again won't help
 $result->status; $result->body;
 ```
 

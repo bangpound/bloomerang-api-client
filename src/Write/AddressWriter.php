@@ -2,6 +2,7 @@
 
 namespace Bangpound\Bloomerang\Api\Write;
 
+use League\OpenAPIValidation\PSR7\Exception\ValidationFailed;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -9,8 +10,12 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * Creates and updates addresses.
  *
  * Whether a changed address should overwrite an existing one or be added
- * beside it is the caller's rule. Never retries, and an HTTP error comes back
- * as a WriteResult rather than an exception, with the body, so the caller can
+ * beside it is the caller's rule. Adds no retry of its own, but it does not stop
+ * the HttpClient it is given from retrying: Symfony's RetryableHttpClient
+ * (framework.http_client retry_failed) retries POST on 423, 425, 429, 502 and
+ * 503 by default. Give it an HttpClient that does not retry POST, or a retried
+ * POST can create a duplicate address. An HTTP error comes back as a
+ * WriteResult rather than an exception, with the body, so the caller can
  * tell a refusal from a hiccup.
  */
 final readonly class AddressWriter
@@ -23,11 +28,16 @@ final readonly class AddressWriter
      * A POST sent twice can add the same address twice, so whether to try
      * again is the caller's decision.
      *
-     * @param array<string, mixed> $body a POST /address body (AccountId, Type
-     *                                   and Country at least); sent with the
-     *                                   json option, so OpenApiHttpClient
-     *                                   validates it
+     * @param array<string, mixed> $body a POST /address body. The spec requires
+     *                                   only Type and Country; AccountId is
+     *                                   needed in practice to attach the
+     *                                   address to a constituent (not
+     *                                   measured). Sent with the json option,
+     *                                   so OpenApiHttpClient validates it
      *
+     * @throws ValidationFailed when the client is an OpenApiHttpClient with a
+     *                          validator and the request does not match the
+     *                          spec; thrown before anything is sent
      * @throws TransportExceptionInterface when the request never completed; it
      *                                     may or may not have created anything
      */
@@ -46,6 +56,9 @@ final readonly class AddressWriter
      * @param array<string, mixed> $body sent with the json option, so
      *                                   OpenApiHttpClient validates it
      *
+     * @throws ValidationFailed when the client is an OpenApiHttpClient with a
+     *                          validator and the request does not match the
+     *                          spec; thrown before anything is sent
      * @throws TransportExceptionInterface when the request never completed; it
      *                                     may or may not have changed anything
      */
