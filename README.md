@@ -58,6 +58,7 @@ $people = (new ConstituentReader($http))->search('"donor@example.org"');
 
 - **Ids:** `accountId` is the constituent's `Id`, not its `AccountNumber`.
 - **Empty filters:** an empty id list or a blank search term makes no request. It never falls back to fetching everything.
+- **Transaction filters:** `TransactionReader::search()` takes `null` for an id filter you are not using and `[]` for "none of these"; `[]` makes no request and yields nothing.
 
 ### Writing
 

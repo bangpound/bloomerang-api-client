@@ -37,20 +37,26 @@ final readonly class TransactionReader
      * customFieldId with customFieldValue finds transactions by a custom value
      * -- for example an external system's id -- without walking the rest.
      *
-     * @param list<int>    $accountIds  constituent Ids, not AccountNumbers
-     * @param list<string> $types       Donation, Pledge, PledgePayment, RecurringDonation, RecurringDonationPayment
-     * @param list<int>    $ids
-     * @param list<int>    $transactionNumbers
+     * accountIds, ids and transactionNumbers: null means not filtering on
+     * that field; an empty list means "none of these", so it makes no request
+     * and yields nothing. An empty filter would be sent as no filter and page
+     * the whole collection, so a computed list that came out empty must never
+     * reach the API.
+     *
+     * @param list<int>|null    $accountIds  constituent Ids, not AccountNumbers
+     * @param list<string>      $types       Donation, Pledge, PledgePayment, RecurringDonation, RecurringDonationPayment
+     * @param list<int>|null    $ids
+     * @param list<int>|null    $transactionNumbers
      * @param 'Amount'|'CreatedDate'|'Date'|'LastModifiedDate'|null $orderBy
      * @param 'Asc'|'Desc'|null $orderDirection
      *
      * @return iterable<int, array<string, mixed>>
      */
     public function search(
-        array $accountIds = [],
+        ?array $accountIds = null,
         array $types = [],
-        array $ids = [],
-        array $transactionNumbers = [],
+        ?array $ids = null,
+        ?array $transactionNumbers = null,
         ?float $minAmount = null,
         ?float $maxAmount = null,
         ?\DateTimeInterface $lastModified = null,
@@ -59,11 +65,15 @@ final readonly class TransactionReader
         ?string $orderBy = null,
         ?string $orderDirection = null,
     ): iterable {
+        if ($accountIds === [] || $ids === [] || $transactionNumbers === []) {
+            return;
+        }
+
         $filters = array_filter([
-            'accountId' => $accountIds === [] ? null : implode('|', $accountIds),
+            'accountId' => $accountIds === null ? null : implode('|', $accountIds),
             'type' => $types === [] ? null : implode('|', $types),
-            'id' => $ids === [] ? null : implode('|', $ids),
-            'transactionNumber' => $transactionNumbers === [] ? null : implode('|', $transactionNumbers),
+            'id' => $ids === null ? null : implode('|', $ids),
+            'transactionNumber' => $transactionNumbers === null ? null : implode('|', $transactionNumbers),
             'minAmount' => $minAmount,
             'maxAmount' => $maxAmount,
             'lastModified' => $lastModified?->format(\DateTimeInterface::ATOM),
