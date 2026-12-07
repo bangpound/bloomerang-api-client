@@ -50,6 +50,8 @@ foreach ($transactions->search(accountIds: [27989], types: ['Donation'], minAmou
 $one = $transactions->byId(985610241);
 
 // Find a transaction by a custom field value, e.g. an external system's id.
+// Bloomerang matches the whole value (no substrings), but "048151623" and
+// "48151623.0" match too. customFieldValue without customFieldId is refused.
 $matches = $transactions->search(customFieldId: 267264, customFieldValue: '48151623');
 
 $emails = (new EmailReader($http))->forConstituents([27989, 6491]);

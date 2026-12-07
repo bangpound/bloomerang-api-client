@@ -37,6 +37,16 @@ final readonly class TransactionReader
      *
      * customFieldId with customFieldValue finds transactions by a custom value
      * -- for example an external system's id -- without walking the rest.
+     * Measured against production (2026-12-06, read-only, a designation-level
+     * text field holding 10-digit ids, 3 samples):
+     *  - the whole value must match: a prefix, suffix or middle substring
+     *    finds nothing, so this is a safe exact lookup;
+     *  - the comparison is looser than string equality: a leading zero, a
+     *    trailing ".0" and surrounding spaces all still match, so values that
+     *    differ only in that way are not told apart;
+     *  - customFieldValue without customFieldId is HTTP 400, so it is refused
+     *    here before sending. customFieldId alone is accepted (what it filters
+     *    on was not measured).
      *
      * accountIds, ids and transactionNumbers: null means not filtering on
      * that field; an empty list means "none of these", so it makes no request
@@ -52,6 +62,9 @@ final readonly class TransactionReader
      * @param 'Asc'|'Desc'|null $orderDirection
      *
      * @return iterable<int, array<string, mixed>>
+     *
+     * @throws \InvalidArgumentException when iterated with customFieldValue
+     *                                   but no customFieldId; nothing is sent
      */
     public function search(
         ?array $accountIds = null,
@@ -66,6 +79,10 @@ final readonly class TransactionReader
         ?string $orderBy = null,
         ?string $orderDirection = null,
     ): iterable {
+        if ($customFieldValue !== null && $customFieldId === null) {
+            throw new \InvalidArgumentException('customFieldValue needs customFieldId; Bloomerang answers HTTP 400 without it');
+        }
+
         if ($accountIds === [] || $ids === [] || $transactionNumbers === []) {
             return;
         }
