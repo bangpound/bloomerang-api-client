@@ -61,24 +61,7 @@ $people = (new ConstituentReader($http))->search('"donor@example.org"');
 
 ### Writing
 
-A transaction PUT **replaces** every designation, so a field left out of the body is destroyed. Build write bodies from the record as read with the translators. They refuse any field they don't recognise rather than drop it.
-
-```php
-use Bangpound\Bloomerang\Api\Client;
-use Bangpound\Bloomerang\Api\Write\CustomFieldPickTypes;
-use Bangpound\Bloomerang\Api\Write\CustomValueTranslator;
-use Bangpound\Bloomerang\Api\Write\DesignationTranslator;
-use Bangpound\Bloomerang\Api\Write\TransactionTranslator;
-
-$translator = new TransactionTranslator(new DesignationTranslator(
-    new CustomValueTranslator((new CustomFieldPickTypes(new Client($http)))->forType('Transaction'))
-));
-
-$read = $transactions->byId(985610241);
-$body = $translator->translate($read);
-$body['Designations'][0]['Note'] = 'Updated';   // index i ⇔ $read['Designations'][i]
-$http->request('PUT', 'transaction/{id}', ['vars' => ['id' => $read['Id']], 'json' => $body]);
-```
+A transaction PUT **replaces** every designation, so a field left out of the body is destroyed. Send the complete body.
 
 `TransactionWriter` creates transactions. It never retries, and it returns HTTP errors instead of throwing them, so you decide what's worth trying again:
 

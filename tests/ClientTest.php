@@ -15,14 +15,14 @@ class ClientTest extends TestCase
         $mock = new MockHttpClient(function (string $method, string $url) use (&$requestedUrl) {
             $requestedUrl = $url;
 
-            return new MockResponse(json_encode(['Results' => [['Id' => 20481, 'PickType' => 'Freeform']]], JSON_THROW_ON_ERROR));
+            return new MockResponse(json_encode([['Id' => 20481, 'PickType' => 'Freeform']], JSON_THROW_ON_ERROR));
         }, 'https://example.com/v2/');
 
         $client = new Client($mock);
         $result = $client->getCustomFieldsByType('Transaction');
 
-        $this->assertSame(20481, $result['Results'][0]['Id']);
-        $this->assertSame('Freeform', $result['Results'][0]['PickType']);
+        $this->assertSame(20481, $result[0]['Id']);
+        $this->assertSame('Freeform', $result[0]['PickType']);
         $this->assertStringContainsString('customFields/{type}/{?isActive}', $requestedUrl);
     }
 
