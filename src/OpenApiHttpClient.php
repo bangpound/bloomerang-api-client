@@ -12,6 +12,28 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 use Symfony\Contracts\Service\ResetInterface;
 
+/**
+ * Decorates a Symfony HttpClientInterface for the Bloomerang API.
+ *
+ * Supplies, for a RELATIVE url only: the base URI, `Accept: application/json`
+ * and the `X-API-KEY` header. An absolute url, or a request carrying its own
+ * `base_uri` option, gets none of them, so the key is never attached to a host
+ * the caller chose; a scheme-relative url ("//host/path") names a host too,
+ * so it is refused. A null base URI or token is simply not supplied. The key is
+ * sent to whatever base URI this class is given, so that must be https.
+ *
+ * Only when constructed with a RequestValidator is each request (method, URL,
+ * headers, `json`/`body`) validated against the OpenAPI spec before it is sent;
+ * a failure throws League\OpenAPIValidation\PSR7\Exception\ValidationFailed
+ * and nothing reaches the decorated client. Without a validator the defaults
+ * above are applied and the request is sent unchecked.
+ *
+ * URI-template `vars` must already be expanded: this class parses the URL
+ * itself and does not expand templates. It therefore sits INSIDE Symfony's
+ * UriTemplateHttpClient, which expands first and then calls this client:
+ * `new UriTemplateHttpClient(new OpenApiHttpClient(...))`. The reverse order
+ * hands this class a literal `{id}`.
+ */
 class OpenApiHttpClient implements HttpClientInterface, ResetInterface
 {
     use DecoratorTrait, HttpClientTrait {
@@ -34,6 +56,7 @@ class OpenApiHttpClient implements HttpClientInterface, ResetInterface
         ?HttpClientInterface               $client = null,
         private readonly ?RequestValidator $requestValidator = null,
         private readonly ?string           $baseUri = null,
+        #[\SensitiveParameter]
         private readonly ?string           $apiToken = null,
     ) {
         $this->client = $client ?? HttpClient::create();
@@ -42,32 +65,63 @@ class OpenApiHttpClient implements HttpClientInterface, ResetInterface
     /** @param array<string, mixed> $options */
     public function request(string $method, string $url, array $options = []): ResponseInterface
     {
-        if ($this->requestValidator) {
-            $url = self::parseUrl($url, $options['query'] ?? []);
+        // $options stays as the caller gave it. The merged copy holds the API
+        // key, and a reassigned parameter would sit in this frame's trace args
+        // (zend.exception_ignore_args=0) for any exception thrown below.
+        $sendOptions = $options;
+        $parsed = self::parseUrl($url, $options['query'] ?? []);
 
-            if (\is_string($options['base_uri'] ?? null)) {
-                $options['base_uri'] = self::parseUrl($options['base_uri']);
-            }
-
-            try {
-                $url = implode('', self::resolveUrl($url, $options['base_uri'] ?? null));
-            } catch (InvalidArgumentException $e) {
-                $defaultOptions = [
-                    'base_uri' => $this->baseUri,
-                    'headers' => [
-                        'Accept' => 'application/json',
-                        'X-API-KEY' => $this->apiToken,
-                    ]
-                ];
-                $options = self::mergeDefaultOptions($options, $defaultOptions, true);
-                if (\is_string($options['base_uri'] ?? null)) {
-                    $options['base_uri'] = self::parseUrl($options['base_uri']);
-                }
-                $url = implode('', self::resolveUrl($url, $options['base_uri'] ?? null));
-            }
-            $this->requestValidator->validate($this->toPsrRequest($method, $url, $options));
+        if (\is_string($sendOptions['base_uri'] ?? null)) {
+            $sendOptions['base_uri'] = self::parseUrl($sendOptions['base_uri']);
         }
-        return $this->client->request($method, $url, $options);
+
+        try {
+            $absolute = implode('', self::resolveUrl($parsed, $sendOptions['base_uri'] ?? null));
+        } catch (InvalidArgumentException $e) {
+            // A scheme-relative URL ("//host/path") lands here too, because it
+            // has no scheme, but it names its own host and keeps that host when
+            // resolved against the base URI (RFC 3986 5.2.2). Refuse it, so the
+            // key cannot follow it there.
+            if (null !== $parsed['authority']) {
+                throw $e;
+            }
+
+            // Relative URL and no caller-supplied base_uri: only now do the
+            // defaults, including the key, apply.
+            $sendOptions = self::mergeDefaultOptions($sendOptions, $this->defaultOptions(), true);
+            if (\is_string($sendOptions['base_uri'] ?? null)) {
+                $sendOptions['base_uri'] = self::parseUrl($sendOptions['base_uri']);
+            }
+            try {
+                $absolute = implode('', self::resolveUrl($parsed, $sendOptions['base_uri'] ?? null));
+            } catch (InvalidArgumentException) {
+                if ($this->requestValidator) {
+                    throw $e;
+                }
+
+                // No base URI to apply and nothing to validate: leave the URL
+                // for the decorated client, which may have its own base.
+                return $this->client->request($method, $url, $sendOptions);
+            }
+        }
+
+        $this->requestValidator?->validate($this->toPsrRequest($method, $absolute, $sendOptions));
+
+        return $this->client->request($method, $absolute, $sendOptions);
+    }
+
+    /** @return array<string, mixed> */
+    private function defaultOptions(): array
+    {
+        $defaults = ['headers' => ['Accept' => 'application/json']];
+        if (null !== $this->baseUri) {
+            $defaults['base_uri'] = $this->baseUri;
+        }
+        if (null !== $this->apiToken) {
+            $defaults['headers']['X-API-KEY'] = $this->apiToken;
+        }
+
+        return $defaults;
     }
 
     /**

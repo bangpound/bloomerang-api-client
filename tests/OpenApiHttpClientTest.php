@@ -7,6 +7,7 @@ use League\OpenAPIValidation\PSR7\Exception\Validation\InvalidBody;
 use League\OpenAPIValidation\PSR7\Exception\ValidationFailed;
 use League\OpenAPIValidation\PSR7\ValidatorBuilder;
 use League\OpenAPIValidation\Schema\Exception\TypeMismatch;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -109,5 +110,169 @@ YAML;
         $this->expectException(ValidationFailed::class);
 
         $this->client()->request('GET', 'phones');
+    }
+
+    /** @var list<array{method: string, url: string, headers: list<string>}> */
+    private array $log = [];
+
+    private function capturing(bool $validate, ?string $baseUri = 'https://api.example.com/v2/', ?string $token = 'test-key'): OpenApiHttpClient
+    {
+        $this->log = [];
+        $inner = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
+            $this->log[] = ['method' => $method, 'url' => $url, 'headers' => $options['headers']];
+
+            return new MockResponse('{}');
+        });
+        $validator = $validate ? (new ValidatorBuilder())->fromYaml(self::SPEC)->getRequestValidator() : null;
+
+        return new OpenApiHttpClient($inner, $validator, $baseUri, $token);
+    }
+
+    /** @return list<string> */
+    private function apiKeyHeaders(): array
+    {
+        return array_values(array_filter($this->log[0]['headers'], static fn (string $h) => 0 === stripos($h, 'x-api-key')));
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function validationModes(): array
+    {
+        return ['with validator' => [true], 'without validator' => [false]];
+    }
+
+    #[DataProvider('validationModes')]
+    public function testARelativeUrlGetsTheBaseUriAcceptAndApiKey(bool $validate): void
+    {
+        $client = $this->capturing($validate);
+
+        $client->request('PUT', 'transaction/123', ['json' => ['AccountId' => 1]]);
+
+        $this->assertCount(1, $this->log);
+        $this->assertSame('https://api.example.com/v2/transaction/123', $this->log[0]['url']);
+        $this->assertContains('X-API-KEY: test-key', $this->log[0]['headers']);
+        $this->assertContains('Accept: application/json', $this->log[0]['headers']);
+    }
+
+    #[DataProvider('validationModes')]
+    public function testAnAbsoluteUrlDoesNotReceiveTheApiKey(bool $validate): void
+    {
+        $client = $this->capturing($validate);
+
+        $client->request('PUT', 'https://api.example.com/v2/transaction/123', ['json' => ['AccountId' => 1]]);
+
+        $this->assertCount(1, $this->log);
+        $this->assertSame([], $this->apiKeyHeaders());
+    }
+
+    /**
+     * "//host/path" has no scheme, so it looks relative, but it names its own
+     * host: resolved against the base URI it keeps that host (RFC 3986 5.2.2).
+     * The key must never go with it.
+     */
+    #[DataProvider('validationModes')]
+    public function testASchemeRelativeUrlIsRefusedRatherThanSentTheApiKey(bool $validate): void
+    {
+        $client = $this->capturing($validate);
+
+        try {
+            $client->request('GET', '//attacker.example/v2/constituents');
+            $this->fail('A scheme-relative URL was sent.');
+        } catch (\Symfony\Component\HttpClient\Exception\InvalidArgumentException) {
+        }
+
+        $this->assertSame([], $this->log);
+    }
+
+    #[DataProvider('validationModes')]
+    public function testACallerSuppliedBaseUriDoesNotReceiveTheApiKey(bool $validate): void
+    {
+        $client = $this->capturing($validate);
+
+        $client->request('PUT', 'transaction/123', [
+            'base_uri' => 'https://api.example.com/v2/',
+            'json' => ['AccountId' => 1],
+        ]);
+
+        $this->assertCount(1, $this->log);
+        $this->assertSame([], $this->apiKeyHeaders());
+    }
+
+    #[DataProvider('validationModes')]
+    public function testANullApiTokenInjectsNoHeader(bool $validate): void
+    {
+        $client = $this->capturing($validate, 'https://api.example.com/v2/', null);
+
+        $client->request('PUT', 'transaction/123', ['json' => ['AccountId' => 1]]);
+
+        $this->assertCount(1, $this->log);
+        $this->assertSame([], $this->apiKeyHeaders());
+        $this->assertContains('Accept: application/json', $this->log[0]['headers']);
+    }
+
+    public function testAQueryOptionIsSentOnce(): void
+    {
+        $client = $this->capturing(false);
+
+        $client->request('GET', 'phones', ['query' => ['skip' => 0, 'take' => 50]]);
+
+        $this->assertSame('https://api.example.com/v2/phones?skip=0&take=50', $this->log[0]['url']);
+    }
+
+    /**
+     * With zend.exception_ignore_args=0 an exception's trace keeps every
+     * frame's arguments. request() must not hold the key in its own $options
+     * parameter, or a validation failure leaks the key into logs.
+     */
+    public function testAValidationFailureDoesNotCarryTheApiKeyInItsTrace(): void
+    {
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            $client = $this->client();
+            try {
+                $client->request('PUT', 'transaction/123', ['json' => ['AccountId' => 'not-an-int']]);
+                $this->fail('Expected the request to be refused');
+            } catch (ValidationFailed $e) {
+                $this->assertFalse($this->traceHoldsString($e, 'test-key'), 'The API key is in the exception trace args');
+            }
+        } finally {
+            ini_set('zend.exception_ignore_args', false === $previous ? '1' : $previous);
+        }
+    }
+
+    /**
+     * Walks trace args (arrays, and the traces of any exception passed as an
+     * argument or chained as previous). Other objects are not descended into:
+     * they would drag in the PHPUnit runner and this test object.
+     */
+    private function traceHoldsString(\Throwable $e, string $needle): bool
+    {
+        for ($t = $e; null !== $t; $t = $t->getPrevious()) {
+            foreach ($t->getTrace() as $frame) {
+                if ($this->valueHoldsString($frame['args'] ?? [], $needle)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function valueHoldsString(mixed $value, string $needle): bool
+    {
+        if (\is_string($value)) {
+            return str_contains($value, $needle);
+        }
+        if (\is_array($value)) {
+            foreach ($value as $item) {
+                if ($this->valueHoldsString($item, $needle)) {
+                    return true;
+                }
+            }
+        }
+        if ($value instanceof \Throwable) {
+            return $this->traceHoldsString($value, $needle);
+        }
+
+        return false;
     }
 }
