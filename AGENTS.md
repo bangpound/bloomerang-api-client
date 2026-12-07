@@ -145,7 +145,7 @@ vendor/bin/phpunit --filter testEveryWritableFieldIsCarriedOver
 - Tests never touch the network: they use Symfony's `MockHttpClient`/`MockResponse` with fixtures shaped like real Bloomerang responses.
 - `.php-cs-fixer.dist.php` deliberately avoids rules that rewrite docblock text; its header explains why.
 - PHPStan: fix the type, don't suppress it. No baseline, no `@phpstan-ignore`.
-- CI (`.github/workflows/ci.yml`) runs the quality job on PHP 8.3, and tests on PHP 8.3–8.6 with the highest dependencies plus PHP 8.3 with the lowest. Actions are pinned to commit SHAs; Dependabot keeps them and the Composer dev tools updated.
+- CI (`.github/workflows/ci.yml`) runs the quality job on PHP 8.3, and tests on PHP 8.3–8.6 with the highest dependencies plus PHP 8.3 with the lowest. Every action in every workflow (`ci.yml`, `claude.yml`, `claude-code-review.yml`) is pinned to a full commit SHA with a trailing `# vX.Y.Z` comment, and checkout steps set `persist-credentials: false`; Dependabot keeps the pins and the Composer dev tools updated. The one unpinned reference is the `plugin_marketplaces` git URL in `claude-code-review.yml`.
 
 ## What this is
 
