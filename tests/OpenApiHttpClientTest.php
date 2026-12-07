@@ -164,6 +164,25 @@ YAML;
         $this->assertSame([], $this->apiKeyHeaders());
     }
 
+    /**
+     * "//host/path" has no scheme, so it looks relative, but it names its own
+     * host: resolved against the base URI it keeps that host (RFC 3986 5.2.2).
+     * The key must never go with it.
+     */
+    #[DataProvider('validationModes')]
+    public function testASchemeRelativeUrlIsRefusedRatherThanSentTheApiKey(bool $validate): void
+    {
+        $client = $this->capturing($validate);
+
+        try {
+            $client->request('GET', '//attacker.example/v2/constituents');
+            $this->fail('A scheme-relative URL was sent.');
+        } catch (\Symfony\Component\HttpClient\Exception\InvalidArgumentException) {
+        }
+
+        $this->assertSame([], $this->log);
+    }
+
     #[DataProvider('validationModes')]
     public function testACallerSuppliedBaseUriDoesNotReceiveTheApiKey(bool $validate): void
     {

@@ -18,7 +18,8 @@ use Symfony\Contracts\Service\ResetInterface;
  * Supplies, for a RELATIVE url only: the base URI, `Accept: application/json`
  * and the `X-API-KEY` header. An absolute url, or a request carrying its own
  * `base_uri` option, gets none of them, so the key is never attached to a host
- * the caller chose. A null base URI or token is simply not supplied. The key is
+ * the caller chose; a scheme-relative url ("//host/path") names a host too,
+ * so it is refused. A null base URI or token is simply not supplied. The key is
  * sent to whatever base URI this class is given, so that must be https.
  *
  * Only when constructed with a RequestValidator is each request (method, URL,
@@ -77,6 +78,14 @@ class OpenApiHttpClient implements HttpClientInterface, ResetInterface
         try {
             $absolute = implode('', self::resolveUrl($parsed, $sendOptions['base_uri'] ?? null));
         } catch (InvalidArgumentException $e) {
+            // A scheme-relative URL ("//host/path") lands here too, because it
+            // has no scheme, but it names its own host and keeps that host when
+            // resolved against the base URI (RFC 3986 5.2.2). Refuse it, so the
+            // key cannot follow it there.
+            if (null !== $parsed['authority']) {
+                throw $e;
+            }
+
             // Relative URL and no caller-supplied base_uri: only now do the
             // defaults, including the key, apply.
             $sendOptions = self::mergeDefaultOptions($sendOptions, $this->defaultOptions(), true);
