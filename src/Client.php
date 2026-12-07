@@ -11,7 +11,7 @@ readonly class Client
     ) {
     }
 
-    /** @return array<string, mixed> */
+    /** @return list<array<string, mixed>> A bare list of field definitions (no `Results` envelope), per the spec. */
     public function getCustomFieldsByType(string $type, bool $isActive = true): array
     {
         $response = $this->httpClient->request('GET', 'customFields/{type}/{?isActive}', [
@@ -20,7 +20,7 @@ readonly class Client
                 'isActive' => $isActive ? 'true' : 'false',
             ]
         ]);
-        return $response->toArray();
+        return array_values($response->toArray());
     }
 
     /** @return array<string, mixed> */

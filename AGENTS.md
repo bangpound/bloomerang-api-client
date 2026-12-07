@@ -137,8 +137,8 @@ composer ci          # everything CI runs: validate --strict, lint, analyse, tes
 composer test        # PHPUnit
 composer lint        # php-cs-fixer check (PSR-12 + import order); `composer lint:fix` applies fixes
 composer analyse     # PHPStan, level set in phpstan.dist.neon (8; no baseline)
-vendor/bin/phpunit tests/Write/DesignationTranslatorTest.php
-vendor/bin/phpunit --filter testAnUnrecognisedEnvelopeFieldIsRefused
+vendor/bin/phpunit tests/Write/AddressTranslatorTest.php
+vendor/bin/phpunit --filter testEveryWritableFieldIsCarriedOver
 ```
 
 - `phpunit.xml.dist` sets `failOnWarning`, `failOnDeprecation` and `failOnNotice`, so a deprecation fails the run.
@@ -160,7 +160,7 @@ An earlier acknowledgement sweep built in this repo is kept, unmerged, on the lo
 - `OpenApiHttpClient` decorates any Symfony `HttpClientInterface`. It supplies `base_uri` and `X-API-KEY`, and when given a `RequestValidator` it validates each request (method, URL, headers, and the `json` body) against the OpenAPI spec before sending. Consumers keep their own patched copy of the spec, because the published one is wrong in places. Response validation was removed on purpose; read the docblock before re-adding it.
 - `Client` is the original thin wrapper: one method per endpoint, returning decoded arrays. Consumers already call it (`searchConstituents`, `getCustomFieldsByType`, `getTransactions`), so keep its signatures stable.
 - `Read/` holds one reader class per resource, for example `TransactionReader`.
-- `Write/` holds translators that turn a record *as read* into a valid write body. For example, `TransactionTranslator` delegates designations to `DesignationTranslator`, which uses `CustomValueTranslator` and `CustomFieldPickTypes`.
+- `Write/` holds the writers (`TransactionWriter`, `ConstituentWriter`, `AddressWriter`), which never retry and return a `WriteResult` instead of throwing on HTTP errors, plus `AddressTranslator` and `UntranslatableRecord`. A transaction translator stack once lived here; it was removed (see git history and the branch `archive/acknowledgement-sweep`).
 
 ## Conventions for new features
 
@@ -174,8 +174,8 @@ Follow the `Read`/`Write` pattern, not `Client`, for new work:
 
 ## API facts that are easy to get wrong
 
-- **A transaction PUT replaces every designation.** Bloomerang has no designation-level write, so any field a translator drops is destroyed on every write. About 61% of real designations carry `RecurringDonationId`. After a PUT, `Id`, `DesignationNumber` and `AuditTrail` change; sending `AuditTrail` is rejected.
-- **Custom values are read in one shape and written in another.** The read shape is `{FieldId, FieldText, Value:{Id,Value}}`; the write shape depends on the field's `PickType`.
+- **A transaction PUT replaces every designation.** Bloomerang has no designation-level write, so any field a write body omits is destroyed on every write. About 61% of real designations carry `RecurringDonationId`. After a PUT, `Id`, `DesignationNumber` and `AuditTrail` change; sending `AuditTrail` is rejected.
+- **Custom values are read in one shape and written in another.** The read shape is `{FieldId, FieldText, Value:{Id,Value}}`; the write shape depends on the field's `PickType`. Multi-pick values are read as a plural `Values` array per the spec (unmeasured). `GET customFields/{type}` returns a bare JSON array per the spec, not a `Results` envelope.
 - **Paging:** `Total` ignores filters, so never stop on it. Use `TotalFiltered` where the endpoint provides it; otherwise stop on an empty page. A short page does not mean it's the last one.
 - **`accountId`** is the constituent `Id`, not `AccountNumber`.
 - **`AcknowledgementStatus`** has three values. `DoNotAcknowledge` is not the same as `No`, so never treat `!== 'Yes'` as "unacknowledged".
