@@ -14,7 +14,7 @@ Requires PHP 8.3 or later.
 
 ### The HTTP client
 
-`OpenApiHttpClient` decorates any Symfony `HttpClientInterface`. It supplies the base URI and `X-API-KEY` header. Given a `RequestValidator`, it also checks every request (method, URL, headers and `json` body) against an OpenAPI spec before sending it.
+`OpenApiHttpClient` decorates any Symfony `HttpClientInterface`. For relative URLs it supplies the base URI and the `X-API-KEY` header; it never sends the key to an absolute or scheme-relative URL. Give it an `https` base URI. Given a `RequestValidator`, it also checks every request (method, URL, headers and `json` body) against an OpenAPI spec before sending it.
 
 ```php
 use Bangpound\Bloomerang\Api\OpenApiHttpClient;

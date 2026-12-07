@@ -129,7 +129,7 @@ bd prime                # Refresh Beads context
 
 ## Build & Test
 
-PHP 8.3+, Composer, PHPUnit 11. There's no README. `composer.lock` is gitignored because this is a library, so CI and consumers resolve dependencies fresh.
+PHP 8.3+, Composer, PHPUnit 11.5, 12 or 13. `README.md` is the user-facing guide and ships in the dist archive, so change it in the same PR as the code it describes. `composer.lock` is gitignored because this is a library, so CI and consumers resolve dependencies fresh.
 
 ```bash
 composer install
@@ -145,7 +145,7 @@ vendor/bin/phpunit --filter testEveryWritableFieldIsCarriedOver
 - Tests never touch the network: they use Symfony's `MockHttpClient`/`MockResponse` with fixtures shaped like real Bloomerang responses.
 - `.php-cs-fixer.dist.php` deliberately avoids rules that rewrite docblock text; its header explains why.
 - PHPStan: fix the type, don't suppress it. No baseline, no `@phpstan-ignore`.
-- CI (`.github/workflows/ci.yml`) runs the quality job on PHP 8.3, and tests on PHP 8.3–8.6 with the highest dependencies plus PHP 8.3 with the lowest. Every action in every workflow (`ci.yml`, `claude.yml`, `claude-code-review.yml`) is pinned to a full commit SHA with a trailing `# vX.Y.Z` comment, and checkout steps set `persist-credentials: false`; Dependabot keeps the pins and the Composer dev tools updated. The one unpinned reference is the `plugin_marketplaces` git URL in `claude-code-review.yml`.
+- CI (`.github/workflows/ci.yml`) runs the quality job on PHP 8.3, and tests on PHP 8.3–8.6 with the highest dependencies plus PHP 8.3 with the lowest. A `runtime-dependencies` job installs with `--no-dev` and loads every class in `src/`, so a runtime dependency that is only in `require-dev` fails CI. Every action in every workflow (`ci.yml`, `claude.yml`, `claude-code-review.yml`) is pinned to a full commit SHA with a trailing `# vX.Y.Z` comment, and checkout steps set `persist-credentials: false`; Dependabot keeps the pins and the Composer dev tools updated. The one unpinned reference is the `plugin_marketplaces` git URL in `claude-code-review.yml`.
 
 ## What this is
 
@@ -157,17 +157,17 @@ An earlier acknowledgement sweep built in this repo is kept, unmerged, on the lo
 
 ## Structure
 
-- `OpenApiHttpClient` decorates any Symfony `HttpClientInterface`. It supplies `base_uri` and `X-API-KEY`, and when given a `RequestValidator` it validates each request (method, URL, headers, and the `json` body) against the OpenAPI spec before sending. Consumers keep their own patched copy of the spec, because the published one is wrong in places. Response validation was removed on purpose; read the docblock before re-adding it.
-- `Client` is the original thin wrapper: one method per endpoint, returning decoded arrays. Consumers already call it (`searchConstituents`, `getCustomFieldsByType`, `getTransactions`), so keep its signatures stable.
+- `OpenApiHttpClient` decorates any Symfony `HttpClientInterface`. For a relative URL only, it supplies `base_uri`, `Accept` and `X-API-KEY`; an absolute URL, a scheme-relative one (`//host/...`, refused) or a caller-supplied `base_uri` never gets the key. It must sit inside `UriTemplateHttpClient`, because it does not expand `vars`. When given a `RequestValidator` it validates each request (method, URL, headers, and the `json` body) against the OpenAPI spec before sending. Consumers keep their own patched copy of the spec, because the published one is wrong in places. Response validation was removed on purpose; read the docblock before re-adding it.
+- `Client` is the original thin wrapper: one method per endpoint, returning decoded arrays. Consumers already call it (`searchConstituents`, `getCustomFieldsByType`, `getTransactions`), so keep its signatures stable. Each call returns one page, and `getTransactions(accountIds: [])` means no filter; the readers are the paged, empty-list-safe equivalents.
 - `Read/` holds one reader class per resource, for example `TransactionReader`.
-- `Write/` holds the writers (`TransactionWriter`, `ConstituentWriter`, `AddressWriter`), which never retry and return a `WriteResult` instead of throwing on HTTP errors, plus `AddressTranslator` and `UntranslatableRecord`. A transaction translator stack once lived here; it was removed (see git history and the branch `archive/acknowledgement-sweep`).
+- `Write/` holds the writers (`TransactionWriter`, `ConstituentWriter`, `AddressWriter`), which add no retry of their own and return a `WriteResult` instead of throwing on HTTP errors, plus `AddressTranslator` and `UntranslatableRecord`. A transaction translator stack once lived here; it was removed (see git history and the branch `archive/acknowledgement-sweep`).
 
 ## Conventions for new features
 
 Follow the `Read`/`Write` pattern, not `Client`, for new work:
 
-- **Readers** are `final readonly` classes that take `HttpClientInterface` in the constructor. Use URI-template `vars` for path parameters (`'transaction/{id}'`) and `query` for filters, and return decoded arrays. Paginated reads go through `Read\Paginator::all($path, $filters)`, which owns `skip`/`take` and the stop rule (empty page, or `TotalFiltered` read; never `Total`). Readers only build the filter query. List filters are pipe-delimited (`implode('|', $ids)`), as the spec declares them. An empty id list must short-circuit to no request, because an empty filter means no filter.
-- **Writers** (`TransactionWriter`, `ConstituentWriter`, `AddressWriter`) are `final readonly` classes that send the body with the `json` option, so `OpenApiHttpClient` validates it, and return a `WriteResult`. They never retry and never throw on an HTTP status (`getContent(false)`); transport exceptions propagate. When a writer's path has `vars`, wrap the test's `MockHttpClient` in `UriTemplateHttpClient`, as consumers' clients do, so the test asserts the expanded URL.
+- **Readers** are `final readonly` classes that take `HttpClientInterface` in the constructor. Use URI-template `vars` for path parameters (`'transaction/{id}'`) and `query` for filters, and return decoded arrays. Paginated reads go through `Read\Paginator::all($path, $filters)`, which owns `skip`/`take` and the stop rule (empty page, or `TotalFiltered` read; never `Total`). Readers only build the filter query. List filters are pipe-delimited (`implode('|', $ids)`), as the spec declares them. An empty id list must short-circuit to no request, because an empty filter means no filter; where a filter is optional, `null` means not filtering and `[]` means none (see `TransactionReader::search()`). Reads are lazy generators, so HTTP errors surface inside the caller's `foreach`.
+- **Writers** (`TransactionWriter`, `ConstituentWriter`, `AddressWriter`) are `final readonly` classes that send the body with the `json` option, so `OpenApiHttpClient` validates it, and return a `WriteResult`. They add no retry of their own and never throw on an HTTP status (`getContent(false)`); transport exceptions propagate, and so does `ValidationFailed` when the client validates. A retrying client underneath (Symfony's `RetryableHttpClient` retries POST on 423/425/429/502/503) can still duplicate a create, so consumers configure one that doesn't. When a writer's path has `vars`, wrap the test's `MockHttpClient` in `UriTemplateHttpClient`, as consumers' clients do, so the test asserts the expanded URL.
 - **Translators** are `final readonly` classes with `translate(array $read): array`. They are closed allowlists: each read key is either carried over, explicitly read-only, or refused with `UntranslatableRecord`. Never silently drop a key you don't recognise.
 - **Tests** go in `tests/` mirroring `src/`, using `MockHttpClient` and fixtures shaped like real responses (made-up data only). Assert the request that was sent as well as the result.
 - **Evidence:** record API behavior that was measured against production in the docblock next to the code that depends on it, and in the commit message.

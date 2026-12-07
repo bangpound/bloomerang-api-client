@@ -7,6 +7,11 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /**
  * Pages a Bloomerang list endpoint to the end. Readers build their filter
  * query and hand it here, so every reader stops for the same reasons.
+ *
+ * Nothing is requested until the caller starts iterating, so an HTTP error
+ * (a 4xx or 5xx, via toArray()) or a transport error is thrown from inside the
+ * caller's foreach, at the page that failed -- after earlier pages have
+ * already been yielded.
  */
 final readonly class Paginator
 {

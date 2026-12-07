@@ -5,7 +5,8 @@ namespace Bangpound\Bloomerang\Api\Read;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Transactions for one constituent.
+ * Transactions: one by id, every one for a constituent, or every one matching
+ * the filters GET /transactions takes.
  *
  * accountId is the constituent's Id, not its AccountNumber -- verified against
  * production: a transaction reporting AccountId 27989 belongs to the
@@ -86,7 +87,11 @@ final readonly class TransactionReader
         yield from $this->pages->all('transactions', $filters);
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array<string, mixed>
+     *
+     * @throws \Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface when no transaction has that Id (404)
+     */
     public function byId(int $transactionId): array
     {
         return $this->client->request('GET', 'transaction/{id}', [
