@@ -165,6 +165,21 @@ class TransactionReaderTest extends TestCase
         $this->assertSame([], $urls);
     }
 
+    public function testACustomFieldValueWithoutItsFieldIdIsRefusedBeforeAnythingIsSent(): void
+    {
+        $urls = [];
+        $reader = $this->reader([], $urls);
+
+        try {
+            iterator_to_array($reader->search(customFieldValue: '48151623'));
+            $this->fail('expected the search to be refused');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('customFieldId', $e->getMessage());
+        }
+
+        $this->assertSame([], $urls);
+    }
+
     public function testIdsAndTransactionNumbersArePipeDelimited(): void
     {
         $urls = [];
