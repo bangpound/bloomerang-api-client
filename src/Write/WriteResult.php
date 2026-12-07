@@ -15,9 +15,10 @@ final readonly class WriteResult
     }
 
     /**
-     * The Id of the record the write created, or null when nothing was
-     * demonstrably created: a non-2xx status, or a 2xx whose body carries no
-     * integer Id.
+     * The integer Id in a 2xx body: the created record after a create, the
+     * updated one after an update; null otherwise (a non-2xx status, or a 2xx
+     * whose body carries no integer Id, such as a string Id, a list, an empty
+     * body or one that is not JSON).
      */
     public function createdId(): ?int
     {
@@ -32,11 +33,15 @@ final readonly class WriteResult
     }
 
     /**
-     * A 4xx other than 429: Bloomerang rejected this request, and sending the
-     * same one again will not change that. 429 means "slow down", not "no".
+     * A 4xx that is final: Bloomerang rejected this request, and sending the
+     * same one again will not change that. 408 Request Timeout, 423 Locked,
+     * 425 Too Early and 429 Too Many Requests are transient by definition
+     * ("not now", not "no"), so they are not refusals; a consumer that
+     * dead-letters a refusal must not dead-letter these.
      */
     public function isRefused(): bool
     {
-        return $this->status >= 400 && $this->status < 500 && $this->status !== 429;
+        return $this->status >= 400 && $this->status < 500
+            && !\in_array($this->status, [408, 423, 425, 429], true);
     }
 }

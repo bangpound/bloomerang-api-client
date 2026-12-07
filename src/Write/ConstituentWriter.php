@@ -2,14 +2,18 @@
 
 namespace Bangpound\Bloomerang\Api\Write;
 
+use League\OpenAPIValidation\PSR7\Exception\ValidationFailed;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Creates constituents.
  *
- * Never retries: a POST that is sent twice can create two constituents, a
- * duplicate donor, so whether to try again -- after searching for the one
+ * Adds no retry of its own, but it does not stop the HttpClient it is given from
+ * retrying: Symfony's RetryableHttpClient (framework.http_client retry_failed)
+ * retries POST on 423, 425, 429, 502 and 503 by default. Give it an HttpClient
+ * that does not retry POST, or a retried POST can create a duplicate. A POST that is sent twice can create two
+ * constituents, a duplicate donor, so whether to try again -- after searching for the one
  * that may already have been created -- is the caller's decision. Deciding
  * whether a new constituent is needed at all is also the caller's. An HTTP
  * error comes back as a WriteResult rather than an exception, with the body,
@@ -26,6 +30,9 @@ final readonly class ConstituentWriter
      *                                   json option, so OpenApiHttpClient
      *                                   validates it
      *
+     * @throws ValidationFailed when the client is an OpenApiHttpClient with a
+     *                          validator and the request does not match the
+     *                          spec; thrown before anything is sent
      * @throws TransportExceptionInterface when the request never completed; it
      *                                     may or may not have created anything
      */
