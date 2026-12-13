@@ -90,7 +90,7 @@ $result = (new ConstituentWriter($http))->create([
 ]);
 ```
 
-Addresses are read per constituent, and written with `AddressWriter`. Nobody has yet checked whether `PUT address/{id}` blanks the fields it isn't sent, so build an update from the address as read with `AddressTranslator`, then change what should change:
+Addresses are read per constituent, and written with `AddressWriter`. `PUT address/{id}` keeps the fields a body leaves out (measured), so an update can send only what changes. `AddressTranslator` turns an address as read into a full body when you want to send it whole. Bloomerang stores State and Country by name (`IL` reads back as `Illinois`), and a constituent's first address becomes primary whatever `IsPrimary` says.
 
 ```php
 use Bangpound\Bloomerang\Api\Read\AddressReader;
@@ -99,9 +99,9 @@ use Bangpound\Bloomerang\Api\Write\AddressWriter;
 
 foreach ((new AddressReader($http))->forConstituents([27989]) as $address) {
     if ($address['IsPrimary']) {
-        $body = (new AddressTranslator())->translate($address);
-        $body['Street'] = '12 Sample Row';
-        $result = (new AddressWriter($http))->update($address['Id'], $body);
+        $result = (new AddressWriter($http))->update($address['Id'], ['Street' => '12 Sample Row']);
+        // or send the whole address, changed:
+        // update($address['Id'], ['Street' => '12 Sample Row'] + (new AddressTranslator())->translate($address));
     }
 }
 (new AddressWriter($http))->create(['AccountId' => 27989, 'Type' => 'Home', 'Country' => 'US', /* ... */]);

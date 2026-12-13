@@ -6,7 +6,10 @@ namespace Bangpound\Bloomerang\Api\Write;
  * An address, as read, into a PUT address/{id} body.
  *
  * Translate the address as read, then change only the fields that should
- * change, so a PUT carries everything the address already holds.
+ * change, so a PUT carries everything the address already holds. PUT
+ * address/{id} keeps the fields a body leaves out (see AddressWriter::update),
+ * so a body of only the changed fields works too; this is for when the whole
+ * address is in hand and should be sent as it is.
  */
 final readonly class AddressTranslator
 {

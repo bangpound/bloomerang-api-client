@@ -28,6 +28,12 @@ final readonly class AddressWriter
      * A POST sent twice can add the same address twice, so whether to try
      * again is the caller's decision.
      *
+     * Measured against production (2026-12-13): Bloomerang stores State and
+     * Country by name, so "IL" and "US" read back as "Illinois" and "United
+     * States" (with StateAbbreviation and CountryCode alongside); compare on
+     * those when matching an address you sent. A constituent's first address
+     * becomes primary even when sent with IsPrimary false.
+     *
      * @param array<string, mixed> $body a POST /address body. The spec requires
      *                                   only Type and Country; AccountId is
      *                                   needed in practice to attach the
@@ -47,10 +53,12 @@ final readonly class AddressWriter
     }
 
     /**
-     * Not yet measured against production: whether PUT address/{id} changes
-     * only the fields sent or blanks the ones left out. Until it is, build
-     * $body from the address as read with AddressTranslator and change only
-     * what should change, so nothing is lost either way.
+     * PUT address/{id} changes only the fields sent. Measured against
+     * production (2026-12-13, one throwaway address on a test constituent):
+     * a body of only {"Street": ...} changed Street and left Type, City,
+     * State, PostalCode, Country, IsPrimary, IsBad and AccountId as they
+     * were. So a partial body is safe; sending a field as null or "" was not
+     * measured, so don't rely on either to clear a field.
      *
      * @param int                  $id   the address Id
      * @param array<string, mixed> $body sent with the json option, so
