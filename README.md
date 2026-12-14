@@ -66,7 +66,7 @@ $people = (new ConstituentReader($http))->search('"donor@example.org"');
 
 A transaction PUT **replaces** every designation, so a field left out of the body is destroyed. Send the complete body.
 
-`TransactionWriter` creates transactions. It adds no retry of its own (give it an HttpClient that does not retry POST, or a retried POST can create a duplicate), and it returns HTTP errors instead of throwing them, so you decide what's worth trying again:
+`TransactionWriter` creates and updates transactions. It adds no retry of its own (give it an HttpClient that does not retry POST, or a retried POST can create a duplicate), and it returns HTTP errors instead of throwing them, so you decide what's worth trying again:
 
 ```php
 use Bangpound\Bloomerang\Api\Write\TransactionWriter;
@@ -76,6 +76,8 @@ $result->createdId();   // the new Id, or null
 $result->isRefused();   // a final 4xx (not 408, 423, 425 or 429, which are transient): sending it again won't help
 $result->status; $result->body;
 ```
+
+`TransactionWriter::update($id, $body)` sends `PUT transaction/{id}` and returns a `WriteResult` the same way. It needs a client wrapped in `UriTemplateHttpClient` (`create()` does not). Because the PUT replaces every designation, build the body from the transaction as read and change only what you mean to. Each designation's `Id`, `DesignationNumber` and `AuditTrail` change after the PUT, and a body that sends `AuditTrail` is refused. Whether a body that leaves out `Designations` or `CustomValues` keeps them has not been measured.
 
 `ConstituentWriter` creates constituents on the same terms. A retried POST can make a duplicate donor, so search before you try again:
 

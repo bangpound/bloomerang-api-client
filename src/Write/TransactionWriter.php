@@ -7,7 +7,7 @@ use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Creates transactions.
+ * Creates and updates transactions.
  *
  * Adds no retry of its own, but it does not stop the HttpClient it is given from
  * retrying: Symfony's RetryableHttpClient (framework.http_client retry_failed)
@@ -36,7 +36,50 @@ final readonly class TransactionWriter
      */
     public function create(array $body): WriteResult
     {
-        $response = $this->client->request('POST', 'transaction', ['json' => $body]);
+        return $this->send('POST', 'transaction', [], $body);
+    }
+
+    /**
+     * Unlike PUT address/{id}, PUT transaction/{id} is not a safe partial
+     * update. Bloomerang has no designation-level write: the Designations a
+     * body sends replace every designation the transaction had, and a field a
+     * designation omits is destroyed (about 61% of real designations carry a
+     * RecurringDonationId). After the PUT, each designation's Id,
+     * DesignationNumber and AuditTrail change, and sending AuditTrail is
+     * refused. Whether a body that omits Designations, or CustomValues,
+     * leaves them alone is not measured; until it is, send the whole
+     * transaction as read, minus what is read-only, with only the fields you
+     * mean to change altered.
+     *
+     * @param int                  $id   the transaction Id
+     * @param array<string, mixed> $body sent with the json option, so
+     *                                   OpenApiHttpClient validates it
+     *
+     * @throws ValidationFailed when the client is an OpenApiHttpClient with a
+     *                          validator and the request does not match the
+     *                          spec; thrown before anything is sent
+     * @throws TransportExceptionInterface when the request never completed; it
+     *                                     may or may not have changed anything
+     */
+    public function update(int $id, array $body): WriteResult
+    {
+        return $this->send('PUT', 'transaction/{id}', ['id' => $id], $body);
+    }
+
+    /**
+     * @param array<string, int>   $vars
+     * @param array<string, mixed> $body
+     */
+    private function send(string $method, string $path, array $vars, array $body): WriteResult
+    {
+        // Only a path with parameters sends "vars": CurlHttpClient and
+        // NativeHttpClient refuse the option unless an UriTemplateHttpClient
+        // wraps them, and create() has always worked without one.
+        $options = ['json' => $body];
+        if ([] !== $vars) {
+            $options['vars'] = $vars;
+        }
+        $response = $this->client->request($method, $path, $options);
 
         // getContent(false) neither throws on an error status nor leaves the
         // response unchecked for its destructor to throw.
