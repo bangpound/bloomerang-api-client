@@ -81,7 +81,14 @@ final readonly class AddressWriter
      */
     private function send(string $method, string $path, array $vars, array $body): WriteResult
     {
-        $response = $this->client->request($method, $path, ['vars' => $vars, 'json' => $body]);
+        // Only a path with parameters sends "vars": CurlHttpClient and
+        // NativeHttpClient refuse the option unless an UriTemplateHttpClient
+        // wraps them, and create() should not need one.
+        $options = ['json' => $body];
+        if ([] !== $vars) {
+            $options['vars'] = $vars;
+        }
+        $response = $this->client->request($method, $path, $options);
 
         // getContent(false) neither throws on an error status nor leaves the
         // response unchecked for its destructor to throw.

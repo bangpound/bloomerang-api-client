@@ -50,6 +50,26 @@ class AddressWriterTest extends TestCase
         $this->assertSame(7003, $result->createdId());
     }
 
+    /**
+     * create() has no path parameters, so it must not need a client that
+     * expands URI templates: Symfony's CurlHttpClient and NativeHttpClient
+     * refuse the "vars" option (MockHttpClient tolerates it, so assert on
+     * the options instead of on an exception).
+     */
+    public function testCreateSendsNoUriTemplateVars(): void
+    {
+        $options = [];
+        $writer = new AddressWriter(new MockHttpClient(function (string $method, string $url, array $sent) use (&$options) {
+            $options = $sent;
+
+            return new MockResponse('{"Id": 7003}', ['http_code' => 200]);
+        }, 'https://example.com/v2/'));
+
+        $writer->create(self::BODY);
+
+        $this->assertArrayNotHasKey('vars', $options);
+    }
+
     public function testUpdatePutsTheBodyAsJsonToThatAddress(): void
     {
         $result = $this->writer(new MockResponse('{"Id": 7001, "AccountId": 27989}', ['http_code' => 200]))
