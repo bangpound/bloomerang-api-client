@@ -40,29 +40,37 @@ final readonly class TransactionWriter
     }
 
     /**
-     * A partial body is safe if every designation it sends carries its Id.
-     * Measured against production (2026-12-14, one throwaway $1 transaction
-     * with two designations, each with a custom value, on a test
-     * constituent):
+     * A partial body is safe if it either leaves out Designations or sends
+     * every designation, each with its Id and Amount. Measured against
+     * production (2026-12-14, throwaway records on a test constituent:
+     * donations, a recurring donation and its payment, a pledge and its
+     * payment, each designation with a custom value):
      *
      * - A body without Designations (only {"Date": ...}) changed only Date;
      *   every designation and its CustomValues were kept.
      * - Designations replaces the set: a designation left out of the array
      *   is deleted, and the Amounts sent must add up to the transaction's
      *   Amount, or the PUT is refused (400, ErrorCode 1802) and nothing
-     *   changes. So send every designation, each with its Id and Amount.
-     * - A designation sent with its Id is merged: only
-     *   {Id, Amount, AcknowledgementStatus} changed AcknowledgementStatus and
-     *   kept Fund, Type, CustomValues, Id and DesignationNumber.
+     *   changes.
+     * - A designation sent with its Id is merged: every field it leaves out
+     *   is kept. {Id, Amount, AcknowledgementStatus} changed only
+     *   AcknowledgementStatus, and kept Fund, Type, CustomValues, Id,
+     *   DesignationNumber, RecurringDonationId, PledgeId and
+     *   AcknowledgementInteractionIds. The recurring donation or pledge a
+     *   payment belongs to was unchanged, and so was a recurring donation's
+     *   schedule when its own designation was sent this way.
      * - A designation sent without an Id is a new one: it got a new Id and
      *   DesignationNumber, AcknowledgementStatus went back to "No", and its
      *   CustomValues were lost.
+     * - AcknowledgementInteractionIds can be set only in a body that also
+     *   sends AcknowledgementStatus "Yes" for that designation, even when it
+     *   is already "Yes" (else 400, ErrorCode 1803). Sending [] clears it.
+     * - AcknowledgementStatus null is refused (400, ErrorCode 302);
+     *   CustomValues [] is ignored, not a way to clear them; sending
+     *   AuditTrail is refused (400, ErrorCode 2).
      *
-     * Sending AuditTrail is refused (an earlier finding, not retested).
-     *
-     * Not measured: designations carrying a RecurringDonationId (about 61% of
-     * real ones) or AcknowledgementInteractionIds, and what sending a field
-     * as null or [] does.
+     * Not measured: designations with soft credits (none in a sample of 200
+     * recent designations).
      *
      * @param int                  $id   the transaction Id
      * @param array<string, mixed> $body sent with the json option, so

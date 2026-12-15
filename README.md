@@ -75,17 +75,20 @@ $result->isRefused();   // a final 4xx (not 408, 423, 425 or 429, which are tran
 $result->status; $result->body;
 ```
 
-`TransactionWriter::update($id, $body)` sends `PUT transaction/{id}` and returns a `WriteResult` the same way. It needs a client wrapped in `UriTemplateHttpClient` (`create()` does not). A partial body is safe as long as every designation it sends carries its `Id` (measured 2026-12-14). Not measured: designations carrying `RecurringDonationId` (about 61% of real ones) or `AcknowledgementInteractionIds`, and sending a field as `null` or `[]`:
+`TransactionWriter::update($id, $body)` sends `PUT transaction/{id}` and returns a `WriteResult` the same way. It needs a client wrapped in `UriTemplateHttpClient` (`create()` does not). A partial body is safe if it either leaves out `Designations` or sends **every** designation, each with its `Id` and `Amount` (measured 2026-12-14 on donations, recurring donations and their payments, and pledges and their payments; soft credits were not measured):
 
 - Leave out `Designations` and every designation is kept.
 - `Designations` replaces the set: a designation left out is **deleted**, and the amounts must add up to the transaction's `Amount` (otherwise 400, ErrorCode 1802). So send every designation, each with its `Id` and `Amount`.
-- A designation sent with its `Id` keeps the fields you leave out (fund, type, custom values).
+- A designation sent with its `Id` keeps every field you leave out: fund, type, custom values, `RecurringDonationId`, `PledgeId`, `AcknowledgementInteractionIds`. The recurring donation or pledge it belongs to is untouched.
 - A designation sent **without** an `Id` replaces the old one: new `Id` and `DesignationNumber`, `AcknowledgementStatus` back to `No`, custom values lost.
+- `AcknowledgementInteractionIds` can be set only in a body that also sends `AcknowledgementStatus: 'Yes'` for that designation (otherwise 400, ErrorCode 1803); `[]` clears it.
+- `AcknowledgementStatus: null` and any `AuditTrail` are refused. `CustomValues: []` is ignored; it does not clear them.
 
 ```php
 // Mark every designation of a transaction acknowledged:
 $designations = array_map(
     fn (array $d) => ['Id' => $d['Id'], 'Amount' => $d['Amount'], 'AcknowledgementStatus' => 'Yes'],
+    // to link the thank-you too, add: 'AcknowledgementInteractionIds' => [$interactionId]
     $transaction['Designations'],
 );
 $result = (new TransactionWriter($http))->update($transaction['Id'], ['Designations' => $designations]);
