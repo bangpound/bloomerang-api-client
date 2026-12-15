@@ -64,8 +64,6 @@ $people = (new ConstituentReader($http))->search('"donor@example.org"');
 
 ### Writing
 
-A transaction PUT **replaces** every designation, so a field left out of the body is destroyed. Send the complete body.
-
 `TransactionWriter` creates and updates transactions. It adds no retry of its own (give it an HttpClient that does not retry POST, or a retried POST can create a duplicate), and it returns HTTP errors instead of throwing them, so you decide what's worth trying again:
 
 ```php
@@ -77,7 +75,24 @@ $result->isRefused();   // a final 4xx (not 408, 423, 425 or 429, which are tran
 $result->status; $result->body;
 ```
 
-`TransactionWriter::update($id, $body)` sends `PUT transaction/{id}` and returns a `WriteResult` the same way. It needs a client wrapped in `UriTemplateHttpClient` (`create()` does not). Because the PUT replaces every designation, build the body from the transaction as read and change only what you mean to. Each designation's `Id`, `DesignationNumber` and `AuditTrail` change after the PUT, and a body that sends `AuditTrail` is refused. Whether a body that leaves out `Designations` or `CustomValues` keeps them has not been measured.
+`TransactionWriter::update($id, $body)` sends `PUT transaction/{id}` and returns a `WriteResult` the same way. It needs a client wrapped in `UriTemplateHttpClient` (`create()` does not). A partial body is safe if it either leaves out `Designations` or sends **every** designation, each with its `Id` and `Amount` (measured 2026-12-14 on donations, recurring donations and their payments, and pledges and their payments; soft credits were not measured):
+
+- Leave out `Designations` and every designation is kept.
+- `Designations` replaces the set: a designation left out is **deleted**, and the amounts must add up to the transaction's `Amount` (otherwise 400, ErrorCode 1802). So send every designation, each with its `Id` and `Amount`.
+- A designation sent with its `Id` keeps every field you leave out: fund, type, custom values, `RecurringDonationId`, `PledgeId`, `AcknowledgementInteractionIds`. The recurring donation or pledge it belongs to is untouched.
+- A designation sent **without** an `Id` replaces the old one: new `Id` and `DesignationNumber`, `AcknowledgementStatus` back to `No`, custom values lost.
+- `AcknowledgementInteractionIds` can be set only in a body that also sends `AcknowledgementStatus: 'Yes'` for that designation (otherwise 400, ErrorCode 1803); `[]` clears it.
+- `AcknowledgementStatus: null` and any `AuditTrail` are refused. `CustomValues: []` is ignored; it does not clear them.
+
+```php
+// Mark every designation of a transaction acknowledged:
+$designations = array_map(
+    fn (array $d) => ['Id' => $d['Id'], 'Amount' => $d['Amount'], 'AcknowledgementStatus' => 'Yes'],
+    // to link the thank-you too, add: 'AcknowledgementInteractionIds' => [$interactionId]
+    $transaction['Designations'],
+);
+$result = (new TransactionWriter($http))->update($transaction['Id'], ['Designations' => $designations]);
+```
 
 `ConstituentWriter` creates constituents on the same terms. A retried POST can make a duplicate donor, so search before you try again:
 
