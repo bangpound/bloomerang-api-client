@@ -40,16 +40,29 @@ final readonly class TransactionWriter
     }
 
     /**
-     * Unlike PUT address/{id}, PUT transaction/{id} is not a safe partial
-     * update. Bloomerang has no designation-level write: the Designations a
-     * body sends replace every designation the transaction had, and a field a
-     * designation omits is destroyed (about 61% of real designations carry a
-     * RecurringDonationId). After the PUT, each designation's Id,
-     * DesignationNumber and AuditTrail change, and sending AuditTrail is
-     * refused. Whether a body that omits Designations, or CustomValues,
-     * leaves them alone is not measured; until it is, send the whole
-     * transaction as read, minus what is read-only, with only the fields you
-     * mean to change altered.
+     * A partial body is safe if every designation it sends carries its Id.
+     * Measured against production (2026-12-14, one throwaway $1 transaction
+     * with two designations, each with a custom value, on a test
+     * constituent):
+     *
+     * - A body without Designations (only {"Date": ...}) changed only Date;
+     *   every designation and its CustomValues were kept.
+     * - Designations replaces the set: a designation left out of the array
+     *   is deleted, and the Amounts sent must add up to the transaction's
+     *   Amount, or the PUT is refused (400, ErrorCode 1802) and nothing
+     *   changes. So send every designation, each with its Id and Amount.
+     * - A designation sent with its Id is merged: only
+     *   {Id, Amount, AcknowledgementStatus} changed AcknowledgementStatus and
+     *   kept Fund, Type, CustomValues, Id and DesignationNumber.
+     * - A designation sent without an Id is a new one: it got a new Id and
+     *   DesignationNumber, AcknowledgementStatus went back to "No", and its
+     *   CustomValues were lost.
+     *
+     * Sending AuditTrail is refused (an earlier finding, not retested).
+     *
+     * Not measured: designations carrying a RecurringDonationId (about 61% of
+     * real ones) or AcknowledgementInteractionIds, and what sending a field
+     * as null or [] does.
      *
      * @param int                  $id   the transaction Id
      * @param array<string, mixed> $body sent with the json option, so
