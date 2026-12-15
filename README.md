@@ -75,7 +75,7 @@ $result->isRefused();   // a final 4xx (not 408, 423, 425 or 429, which are tran
 $result->status; $result->body;
 ```
 
-`TransactionWriter::update($id, $body)` sends `PUT transaction/{id}` and returns a `WriteResult` the same way. It needs a client wrapped in `UriTemplateHttpClient` (`create()` does not). A partial body is safe as long as every designation it sends carries its `Id` (measured 2026-12-14):
+`TransactionWriter::update($id, $body)` sends `PUT transaction/{id}` and returns a `WriteResult` the same way. It needs a client wrapped in `UriTemplateHttpClient` (`create()` does not). A partial body is safe as long as every designation it sends carries its `Id` (measured 2026-12-14). Not measured: designations carrying `RecurringDonationId` (about 61% of real ones) or `AcknowledgementInteractionIds`, and sending a field as `null` or `[]`:
 
 - Leave out `Designations` and every designation is kept.
 - `Designations` replaces the set: a designation left out is **deleted**, and the amounts must add up to the transaction's `Amount` (otherwise 400, ErrorCode 1802). So send every designation, each with its `Id` and `Amount`.
